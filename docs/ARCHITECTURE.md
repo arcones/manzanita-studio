@@ -14,3 +14,23 @@ A TypeScript monorepo with a React/Vite frontend on Netlify, a Fastify API, and 
 Use test mode by default and require explicit confirmation before sending to Instagram. Within the API quota, always prioritize older comments with an eligible first DM or public reply still pending. Use the original comment timestamp regardless of when the job was queued or whether the other action already succeeded. Deduplicate deliveries and surface pending, expiring, and failed deliveries.
 
 Choose a free persistence option that fits the project's needs for accounts, automations, events, and delivery jobs. Use allowlisted Meta accounts, HTTP-only sessions, and encrypted tokens. Before enabling live sends, verify Meta login, webhook access and App Review requirements, and postback buttons in private replies.
+
+## Meta read-only pilot
+
+The `meta` frontend lists published media, likes, and comment counts for allowlisted professional Instagram accounts linked to Facebook Pages. The API reads media on demand. It keeps OAuth credentials and connected account details encrypted in Upstash Redis for the session lifetime. The browser receives an opaque HTTP-only session cookie and uses no persistent storage for account details or media. Logging out deletes the cloud session.
+
+Configure Facebook Login in the Meta app for the test user and register `<public-origin>/api/meta/callback` as a valid OAuth redirect URI. Use the supported Graph API version configured for the app. A pilot account needs the appropriate role and Page access.
+
+Set these variables in the backend environment:
+
+| Variable | Value |
+| --- | --- |
+| `APP_MODE` | `meta` |
+| `META_PUBLIC_ORIGIN` | Frontend origin, HTTPS for a hosted pilot |
+| `META_APP_ID`, `META_APP_SECRET` | Meta app credentials |
+| `META_GRAPH_VERSION` | Supported Graph API version, including the `v` prefix |
+| `META_ALLOWED_IG_IDS` | Comma-separated professional Instagram account IDs |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST credentials |
+| `META_SESSION_ENCRYPTION_KEY` | Base64-encoded random 32-byte key |
+
+Run `npm run dev --workspace @manzanita/api` with that environment and `npm run dev --workspace @manzanita/web -- --mode meta` for local development. Vite proxies `/api` to port 3000. Use the exact frontend origin when registering the callback. For a hosted pilot, build Vite with `--mode meta` and route `/api/meta/*` to Fastify on the same origin. Exclude OAuth callback query strings from proxy access logs. The existing Netlify workflow continues to build the sample demo.
