@@ -58,7 +58,7 @@ export function App() {
     <div className="layout">
       <aside className="post-list">
         <h1>
-          <span className="logo">🍎</span> manzanita chati
+          <span className="logo" aria-hidden="true">🍎</span> Manzanita Studio
         </h1>
         <p className="local-banner">🌱 Demo con datos de ejemplo. No se envía nada a Instagram.</p>
         <h3 className="list-title">Tus posts</h3>
