@@ -7,6 +7,7 @@ interface AutomationFormProps {
   onSave: () => void;
   hasUnsavedChanges: boolean;
   savedAutomationIsActive: boolean;
+  isSaving: boolean;
 }
 
 const NAME_HINT = `Escribe ${NAME_PLACEHOLDER} para mencionar a la persona con su @usuario de Instagram.`;
@@ -18,7 +19,7 @@ function describeLinkState(state: LinkCheckState): { className: string; text: st
   return undefined;
 }
 
-export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive }: AutomationFormProps) {
+export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive, isSaving }: AutomationFormProps) {
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
@@ -26,10 +27,10 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
 
   return (
-    <section>
+    <section className={savedAutomationIsActive ? "configuration-read-only" : undefined}>
       <h2>Automatización de este post ✨</h2>
 
-      <fieldset>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>🌸 Palabra clave</legend>
         <label>
           Palabra que la gente comenta en el post
@@ -38,7 +39,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>💌 Primer mensaje privado, con botón</legend>
         <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>
         <label>
@@ -52,7 +53,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>🎁 Al pulsar el botón: mensaje con el recurso</legend>
         <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
         <label>
@@ -72,7 +73,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>💬 Respuesta pública al comentario</legend>
         <label>
           Variantes (una por línea; se elige una distinta por comentario)
@@ -85,7 +86,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>🍏 Estado</legend>
         <label className="inline">
           <input
@@ -112,7 +113,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         )}
       </fieldset>
 
-      <button className="primary" onClick={onSave} disabled={!hasUnsavedChanges || (isActive && !canActivate)}>
+      <button className="primary" onClick={onSave} disabled={savedAutomationIsActive || isSaving || !hasUnsavedChanges || (isActive && !canActivate)}>
         {hasUnsavedChanges ? "Guardar cambios" : "Guardado"}
       </button>
     </section>

@@ -1,5 +1,7 @@
 import { previewComments, type Automation, type SampleComment } from "@manzanita/shared";
 
+const PREVIEW_COMMENT_LIMIT = 10;
+
 interface CommentPreviewTableProps {
   automation: Automation;
   comments: SampleComment[];
@@ -8,13 +10,15 @@ interface CommentPreviewTableProps {
 export function CommentPreviewTable({ automation, comments }: CommentPreviewTableProps) {
   const previews = previewComments(automation, comments);
   const matchCount = previews.filter((preview) => preview.matches).length;
+  const visiblePreviews = previews.slice(0, PREVIEW_COMMENT_LIMIT);
 
   return (
     <section>
       <h2>Vista previa con comentarios de ejemplo 👀</h2>
       <p className="muted">
-        {matchCount} de {comments.length} comentarios activarían el flujo.
+        Total de comentarios: <strong>{comments.length}</strong> · Coinciden con la palabra clave: <strong>{matchCount}</strong>
       </p>
+      {visiblePreviews.length < comments.length && <p className="muted">Mostrando {visiblePreviews.length} comentarios.</p>}
       <table className="responsive-table">
         <thead>
           <tr>
@@ -26,7 +30,7 @@ export function CommentPreviewTable({ automation, comments }: CommentPreviewTabl
           </tr>
         </thead>
         <tbody>
-          {previews.map(({ comment, matches, publicReply, firstDm }) => (
+          {visiblePreviews.map(({ comment, matches, publicReply, firstDm }) => (
             <tr key={comment.id} className={matches ? "matched" : undefined}>
               <td data-label="Usuario">@{comment.username}</td>
               <td data-label="Comentario">{comment.text}</td>
