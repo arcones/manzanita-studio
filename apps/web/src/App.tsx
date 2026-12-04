@@ -72,7 +72,7 @@ export function App() {
               <span>{post.caption}</span>
               <small>
                 {post.automation.keyword ? `palabra clave: ${post.automation.keyword}` : "sin automatizar"}
-                {post.automation.enabled ? " · activada" : " · desactivada"}
+                {post.automation.enabled && !post.automation.testMode ? " · activada" : " · modo prueba"}
               </small>
             </button>
           ))}
@@ -92,7 +92,13 @@ export function App() {
             </nav>
             {activeTab === "configuration" ? (
               <>
-                <AutomationForm automation={draft} onChange={setDraft} onSave={saveDraft} hasUnsavedChanges={!!hasUnsavedChanges} />
+                <AutomationForm
+                  automation={draft}
+                  onChange={setDraft}
+                  onSave={saveDraft}
+                  hasUnsavedChanges={!!hasUnsavedChanges}
+                  savedAutomationIsActive={selectedPost.automation.enabled && !selectedPost.automation.testMode}
+                />
                 <CommentPreviewTable automation={draft} comments={selectedPost.comments} />
               </>
             ) : (

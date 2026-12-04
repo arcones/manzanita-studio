@@ -6,6 +6,7 @@ interface AutomationFormProps {
   onChange: (automation: Automation) => void;
   onSave: () => void;
   hasUnsavedChanges: boolean;
+  savedAutomationIsActive: boolean;
 }
 
 const NAME_HINT = `Escribe ${NAME_PLACEHOLDER} para mencionar a la persona con su @usuario de Instagram.`;
@@ -17,10 +18,11 @@ function describeLinkState(state: LinkCheckState): { className: string; text: st
   return undefined;
 }
 
-export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges }: AutomationFormProps) {
+export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive }: AutomationFormProps) {
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
-  const canActivate = linkState.kind === "accessible" || automation.enabled;
+  const isActive = automation.enabled && !automation.testMode;
+  const canActivate = savedAutomationIsActive || linkState.kind === "accessible";
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
 
   return (
@@ -37,7 +39,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset>
-        <legend>💌 1. Primer mensaje privado, con botón</legend>
+        <legend>💌 Primer mensaje privado, con botón</legend>
         <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>
         <label>
           Mensaje
@@ -51,20 +53,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset>
-        <legend>💬 Respuesta pública al comentario</legend>
-        <label>
-          Variantes (una por línea; se elige una distinta por comentario)
-          <textarea
-            rows={6}
-            value={automation.publicReplyVariants.join("\n")}
-            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
-          />
-          <small className="muted">{NAME_HINT}</small>
-        </label>
-      </fieldset>
-
-      <fieldset>
-        <legend>🎁 2. Al pulsar el botón: mensaje con el recurso</legend>
+        <legend>🎁 Al pulsar el botón: mensaje con el recurso</legend>
         <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
         <label>
           Mensaje
@@ -84,27 +73,46 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset>
+        <legend>💬 Respuesta pública al comentario</legend>
+        <label>
+          Variantes (una por línea; se elige una distinta por comentario)
+          <textarea
+            rows={6}
+            value={automation.publicReplyVariants.join("\n")}
+            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
+          />
+          <small className="muted">{NAME_HINT}</small>
+        </label>
+      </fieldset>
+
+      <fieldset>
         <legend>🍏 Estado</legend>
         <label className="inline">
           <input
-            type="checkbox"
-            checked={automation.enabled}
+            type="radio"
+            name="automation-mode"
+            checked={!isActive}
+            onChange={() => onChange({ ...automation, enabled: false, testMode: true })}
+          />
+          Modo prueba (detecta y registra comentarios, pero no envía nada)
+        </label>
+        <label className="inline">
+          <input
+            type="radio"
+            name="automation-mode"
+            checked={isActive}
             disabled={!canActivate}
-            onChange={(event) => update("enabled", event.target.checked)}
+            onChange={() => onChange({ ...automation, enabled: true, testMode: false })}
           />
           Automatización activada
         </label>
         {!canActivate && <p className="muted">Para activarla, el enlace al recurso tiene que ser accesible para cualquier persona.</p>}
-        {automation.enabled && linkState.kind === "inaccessible" && (
+        {savedAutomationIsActive && isActive && linkState.kind === "inaccessible" && (
           <p className="error">Atención: la automatización está activada pero el enlace ya no es accesible.</p>
         )}
-        <label className="inline">
-          <input type="checkbox" checked={automation.testMode} onChange={(event) => update("testMode", event.target.checked)} />
-          Modo prueba (detecta y registra comentarios, pero no envía nada)
-        </label>
       </fieldset>
 
-      <button className="primary" onClick={onSave} disabled={!hasUnsavedChanges}>
+      <button className="primary" onClick={onSave} disabled={!hasUnsavedChanges || (isActive && !canActivate)}>
         {hasUnsavedChanges ? "Guardar cambios" : "Guardado"}
       </button>
     </section>
