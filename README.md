@@ -2,9 +2,8 @@
 
 Comment-to-DM automation manager for creators on Instagram: a keyword in a comment triggers a private message with a button and a public reply. Tapping the button delivers the resource.
 
-Status: local development with mock data; nothing is sent to Instagram yet. Start with `docs/ARCHITECTURE.md`; `docs/CONTEXT.md` summarizes the first campaign and its API constraints.
+The prototype runs locally with mock data and simulates Instagram replies.
 
-- `docs/CONTEXT.md`: API behaviour, quota, CreatorFlow findings, rules from the first campaign.
 - `docs/ARCHITECTURE.md`: requirements, proposed architecture, risks and open questions.
 - `AGENTS.md`: instructions for coding agents working in this repository.
 

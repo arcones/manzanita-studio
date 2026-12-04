@@ -7,4 +7,4 @@
 - Minimum dependencies and customization. TypeScript on front (React) and back.
 - Do not commit or push unless asked.
 - After merging a pull request, delete its branch from `origin` once the merge is confirmed. Keep the local branch.
-- Read `docs/CONTEXT.md` and `docs/ARCHITECTURE.md` before designing anything.
+- Read `docs/ARCHITECTURE.md` before designing anything.
