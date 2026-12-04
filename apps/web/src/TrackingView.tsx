@@ -79,9 +79,6 @@ export function TrackingView({ post }: TrackingViewProps) {
           <FunnelBar label="Pulsan el botón" value={stats.buttonTaps} total={stats.matchingComments} />
           <FunnelBar label="Reciben el recurso" value={stats.resourcesDelivered} total={stats.matchingComments} />
         </div>
-        <p className="muted">
-          💬 {stats.publicReplies} respuestas públicas
-        </p>
       </section>
       )}
     </>
