@@ -35,15 +35,6 @@ export function App() {
     setActiveTab(isAutomationActive(post.automation) ? "tracking" : "configuration");
   }
 
-  async function reloadPosts() {
-    try {
-      setPosts(await fetchPosts());
-      setErrorMessage(undefined);
-    } catch (error) {
-      setErrorMessage((error as Error).message);
-    }
-  }
-
   async function persistAutomation(automation: Automation) {
     if (isSaving) return;
     setIsSaving(true);
@@ -137,7 +128,7 @@ export function App() {
                 <CommentPreviewTable automation={draft} comments={selectedPost.comments} />
               </>
             ) : (
-              <TrackingView post={selectedPost} hasUnsavedChanges={!!hasUnsavedChanges} onActivityChanged={reloadPosts} />
+              <TrackingView post={selectedPost} />
             )}
           </>
         )}
