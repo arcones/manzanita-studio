@@ -56,6 +56,7 @@ fieldset {
 }
 legend { padding: 0.25rem 0.9rem; border-radius: 999px; background: var(--blush); color: var(--apple-red-dark); font-weight: 700; }
 fieldset > p.muted { margin: 0.2rem 0 1rem; }
+.configuration-read-only { filter: grayscale(1); opacity: 0.7; }
 
 label { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 1rem; font-weight: 700; }
 label.inline { flex-direction: row; align-items: center; gap: 0.55rem; font-weight: 500; }

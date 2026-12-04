@@ -3,11 +3,17 @@ import { SAMPLE_POSTS } from "../../api/src/localSamplePosts.js";
 
 const automations = new Map<string, Automation>();
 const activity = new Map<string, CommentDelivery>();
+const demoKeywords: Record<string, string> = { "sample-recipe-post": "receta", "sample-plan-post": "plan" };
+const demoResourceLink = "https://drive.google.com/file/d/1mSgDQXVQj2fFDWRS_QyLKIn1piHt9WCr/view";
 
 export async function fetchPosts() {
   return SAMPLE_POSTS.map((post) => ({
     ...post,
-    automation: automations.get(post.mediaId) ?? createDefaultAutomation(post.mediaId),
+    automation: automations.get(post.mediaId) ?? {
+      ...createDefaultAutomation(post.mediaId),
+      keyword: demoKeywords[post.mediaId] ?? "",
+      resourceLink: demoResourceLink,
+    },
     deliveries: Object.fromEntries(post.comments.map(({ id }) => [id, { ...post.deliveries[id], ...activity.get(id) }])),
   }));
 }
