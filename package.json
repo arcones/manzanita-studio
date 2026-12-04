@@ -1,0 +1,20 @@
+{
+  "name": "manzanita-chati",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev --workspace @manzanita/api\" \"npm run dev --workspace @manzanita/web\""
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "concurrently": "^9.0.0"
+  }
+}

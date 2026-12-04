@@ -1,0 +1,6 @@
+[build]
+command = "npm exec --workspace @manzanita/web -- vite build --mode demo"
+publish = "apps/web/dist"
+
+[build.environment]
+NODE_VERSION = "24"

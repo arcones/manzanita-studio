@@ -1,0 +1,65 @@
+name: Deploy frontend demo to Netlify
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netlify-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: netlify-production
+      url: ${{ steps.publish.outputs.url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm exec --workspace @manzanita/web -- vite build --mode demo
+      - run: zip -qr "$RUNNER_TEMP/frontend-demo.zip" .
+        working-directory: apps/web/dist
+      - name: Publish demo
+        id: publish
+        env:
+          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+        run: |
+          : "${NETLIFY_SITE_ID:?Set the Netlify project ID in GitHub Actions variables}"
+          : "${NETLIFY_AUTH_TOKEN:?Set the Netlify access token in GitHub Actions secrets}"
+          api=https://api.netlify.com/api/v1
+          deploy_id=$(curl --fail --silent --show-error --max-time 45 \
+            --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+            --header 'Content-Type: application/zip' \
+            --data-binary "@$RUNNER_TEMP/frontend-demo.zip" \
+            "$api/sites/$NETLIFY_SITE_ID/deploys" | jq -er '.id')
+          for attempt in {1..30}; do
+            deploy=$(curl --fail --silent --show-error --max-time 10 \
+              --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
+              "$api/deploys/$deploy_id")
+            case $(jq -er '.state' <<< "$deploy") in
+              ready)
+                url=$(jq -er '.ssl_url' <<< "$deploy")
+                printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+                exit 0
+                ;;
+              error)
+                echo 'Netlify failed to process the deploy.' >&2
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          echo 'Timed out waiting for Netlify to publish the deployment.' >&2
+          exit 1
