@@ -13,7 +13,7 @@ interface SampleCommentSpec {
   username: string;
   text: string;
   hoursAgo: number;
-  delivery?: { tapAfterHours?: number; reminderSent?: boolean } | "none";
+  delivery?: { tapAfterHours?: number } | "none";
 }
 
 const HOUR_IN_MILLISECONDS = 3_600_000;
@@ -30,7 +30,6 @@ function deliveryFor(commentTimestamp: string, delivery: NonNullable<SampleComme
     publicReplySentAt: isoHoursAfter(commentTimestamp, 0.04),
     buttonTappedAt: tappedAt,
     resourceSentAt: tappedAt && isoHoursAfter(tappedAt, 0.01),
-    reminderSentAt: delivery.reminderSent ? isoHoursAfter(commentTimestamp, 24.02) : undefined,
     simulated: true,
   };
 }
@@ -56,19 +55,19 @@ export const SAMPLE_POSTS: SamplePost[] = [
     [
       { username: "ana_ruiz", text: "Receta", hoursAgo: 77, delivery: { tapAfterHours: 1 } },
       { username: "marcos.l", text: "recetas", hoursAgo: 75, delivery: { tapAfterHours: 3 } },
-      { username: "lucia_m", text: "Recta", hoursAgo: 70, delivery: { reminderSent: true } },
+      { username: "lucia_m", text: "Recta", hoursAgo: 70, delivery: {} },
       { username: "david.r", text: "Reserva", hoursAgo: 71 },
       { username: "eva_p", text: "Recetario", hoursAgo: 65 },
-      { username: "paula.g", text: "Rezeta 🙏", hoursAgo: 60, delivery: { tapAfterHours: 30, reminderSent: true } },
+      { username: "paula.g", text: "Rezeta 🙏", hoursAgo: 60, delivery: { tapAfterHours: 30 } },
       { username: "raul_t", text: "Recordar", hoursAgo: 55 },
-      { username: "nerea_m", text: "Receeta", hoursAgo: 50, delivery: { reminderSent: true } },
+      { username: "nerea_m", text: "Receeta", hoursAgo: 50, delivery: {} },
       { username: "maria.v", text: "Me ha encantado el post, gracias por compartirlo", hoursAgo: 45 },
       { username: "irene.c", text: "Recetas!", hoursAgo: 40, delivery: { tapAfterHours: 2 } },
       { username: "pablo.m", text: "Yo la hice ayer con mi hijo y quedó genial", hoursAgo: 36 },
       { username: "noa_ps", text: "¿Cuánto cuesta el libro completo? ¿Lo vendéis en papel?", hoursAgo: 33 },
       { username: "carla_s", text: "Re ceta", hoursAgo: 30, delivery: "none" },
       { username: "beatriz_v", text: "¿Se puede hacer sin horno? Yo solo tengo microondas", hoursAgo: 28 },
-      { username: "sofia_b", text: "Recetas porfa!!", hoursAgo: 26, delivery: { reminderSent: true } },
+      { username: "sofia_b", text: "Recetas porfa!!", hoursAgo: 26, delivery: {} },
       { username: "tomas_dev", text: "Mi pareja y yo la probamos todos los domingos, gracias", hoursAgo: 22 },
       { username: "lola_mama", text: "Genial, ¿hay una versión para niños pequeños?", hoursAgo: 20 },
       { username: "sara.m", text: "Siempre tengo la misma duda: ¿cuánto tiempo se conserva?", hoursAgo: 17 },
@@ -90,7 +89,7 @@ export const SAMPLE_POSTS: SamplePost[] = [
     { reach: 6120, likes: 402, saves: 255, shares: 48 },
     [
       { username: "clara_o", text: "Plan", hoursAgo: 260, delivery: { tapAfterHours: 4 } },
-      { username: "ines.f", text: "plan", hoursAgo: 250, delivery: { reminderSent: true } },
+      { username: "ines.f", text: "plan", hoursAgo: 250, delivery: {} },
       { username: "jorge_a", text: "Qué buena idea", hoursAgo: 240 },
       { username: "rosa_n", text: "Plam", hoursAgo: 215, delivery: "none" },
     ],

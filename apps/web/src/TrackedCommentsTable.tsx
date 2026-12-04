@@ -10,13 +10,12 @@ interface TrackedCommentsTableProps {
   onActivityChanged: () => void;
 }
 
-function ProgressChips({ delivery, reminderEnabled }: { delivery: CommentDelivery; reminderEnabled: boolean }) {
+function ProgressChips({ delivery }: { delivery: CommentDelivery }) {
   const steps = [
     { done: delivery.firstDmSentAt, label: "💌 DM" },
     { done: delivery.publicReplySentAt, label: "💬 pública" },
     { done: delivery.buttonTappedAt, label: "👆 botón" },
     { done: delivery.resourceSentAt, label: "🎁 recurso" },
-    ...(reminderEnabled || delivery.reminderSentAt ? [{ done: delivery.reminderSentAt, label: "⏰ recordatorio" }] : []),
   ];
   return (
     <span className="chips">
@@ -56,7 +55,7 @@ function CommentRows({ rows, post, now, onActivityChanged, showProgress }: { row
               </td>
               <td data-label={showProgress ? "Progreso" : "Acciones"}>
                 {showProgress ? (
-                  <ProgressChips delivery={delivery} reminderEnabled={post.automation.reminderEnabled} />
+                  <ProgressChips delivery={delivery} />
                 ) : (
                   <CommentActions
                     mediaId={post.mediaId}

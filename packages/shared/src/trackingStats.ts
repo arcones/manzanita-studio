@@ -11,7 +11,6 @@ export interface TrackingStats {
   publicReplies: number;
   buttonTaps: number;
   resourcesDelivered: number;
-  remindersSent: number;
   buttonTapRatePercent: number;
 }
 
@@ -36,7 +35,6 @@ export function computeTrackingStats(
     publicReplies: previews.filter((preview) => deliveryOf(preview).publicReplySentAt).length,
     buttonTaps,
     resourcesDelivered: previews.filter((preview) => deliveryOf(preview).resourceSentAt).length,
-    remindersSent: previews.filter((preview) => deliveryOf(preview).reminderSentAt).length,
     buttonTapRatePercent: answered === 0 ? 0 : Math.round((buttonTaps / answered) * 100),
   };
 }

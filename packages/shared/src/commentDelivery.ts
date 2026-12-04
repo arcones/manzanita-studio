@@ -11,7 +11,6 @@ export interface CommentDelivery {
   publicReplySentAt?: string;
   buttonTappedAt?: string;
   resourceSentAt?: string;
-  reminderSentAt?: string;
   manualReplies?: ManualReply[];
   simulated?: boolean;
 }

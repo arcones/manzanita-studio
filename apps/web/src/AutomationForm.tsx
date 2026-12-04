@@ -1,7 +1,5 @@
-import { NAME_PLACEHOLDER, REMINDER_DELAY_HOURS, type Automation } from "@manzanita/shared";
+import { NAME_PLACEHOLDER, type Automation } from "@manzanita/shared";
 import { useLinkCheck, type LinkCheckState } from "./useLinkCheck.js";
-
-const REMINDER_DELAY_HOURS_LABEL = `${REMINDER_DELAY_HOURS} horas`;
 
 interface AutomationFormProps {
   automation: Automation;
@@ -39,19 +37,6 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset>
-        <legend>💬 Respuesta pública al comentario</legend>
-        <label>
-          Variantes (una por línea; se elige una distinta por comentario)
-          <textarea
-            rows={6}
-            value={automation.publicReplyVariants.join("\n")}
-            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
-          />
-          <small className="muted">{NAME_HINT}</small>
-        </label>
-      </fieldset>
-
-      <fieldset>
         <legend>💌 1. Primer mensaje privado, con botón</legend>
         <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>
         <label>
@@ -62,6 +47,19 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         <label>
           Texto del botón
           <input value={automation.firstDmButtonLabel} onChange={(event) => update("firstDmButtonLabel", event.target.value)} />
+        </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>💬 Respuesta pública al comentario</legend>
+        <label>
+          Variantes (una por línea; se elige una distinta por comentario)
+          <textarea
+            rows={6}
+            value={automation.publicReplyVariants.join("\n")}
+            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
+          />
+          <small className="muted">{NAME_HINT}</small>
         </label>
       </fieldset>
 
@@ -83,24 +81,6 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
             </button>
           )}
         </label>
-      </fieldset>
-
-      <fieldset>
-        <legend>⏰ 3. Recordatorio (opcional)</legend>
-        <label className="inline">
-          <input type="checkbox" checked={automation.reminderEnabled} onChange={(event) => update("reminderEnabled", event.target.checked)} />
-          Enviar un recordatorio si la persona no pulsa el botón
-        </label>
-        <p className="muted">
-          Es otro mensaje privado (DM). Se envía {REMINDER_DELAY_HOURS_LABEL} después del primer mensaje, solo a quien no haya pulsado el botón.
-        </p>
-        {automation.reminderEnabled && (
-          <label>
-            Mensaje del recordatorio
-            <textarea value={automation.reminderText} onChange={(event) => update("reminderText", event.target.value)} />
-            <small className="muted">{NAME_HINT}</small>
-          </label>
-        )}
       </fieldset>
 
       <fieldset>

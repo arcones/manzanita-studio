@@ -6,13 +6,10 @@ export interface Automation {
   resourceDmText: string;
   resourceLink: string;
   publicReplyVariants: string[];
-  reminderEnabled: boolean;
-  reminderText: string;
   enabled: boolean;
   testMode: boolean;
 }
 
-export const REMINDER_DELAY_HOURS = 24;
 
 export const DEFAULT_PUBLIC_REPLY_VARIANTS = [
   "Lo tienes en tu bandeja de mensajes 🩶",
@@ -31,8 +28,6 @@ export function createDefaultAutomation(mediaId: string): Automation {
     resourceDmText: "Gracias por tu interés, aquí las tienes ❤️",
     resourceLink: "",
     publicReplyVariants: [...DEFAULT_PUBLIC_REPLY_VARIANTS],
-    reminderEnabled: false,
-    reminderText: "Por si se te pasó: pulsa el botón del mensaje anterior y te lo envío 💛",
     enabled: false,
     testMode: true,
   };

@@ -1,12 +1,11 @@
 # manzanita-chati
 
-Comment-to-DM automation manager for creators on Instagram: a keyword in a comment triggers a private message with a button, a public reply and an optional reminder. It aims to replace tools like ManyChat and CreatorFlow with one we control.
+Comment-to-DM automation manager for creators on Instagram: a keyword in a comment triggers a private message with a button and a public reply. Tapping the button delivers the resource.
 
-Status: local development with mock data; nothing is sent to Instagram yet. Start with `docs/ARCHITECTURE.md`; `docs/CONTEXT.md` holds everything learned from the Instagram API while running a first campaign by script.
+Status: local development with mock data; nothing is sent to Instagram yet. Start with `docs/ARCHITECTURE.md`; `docs/CONTEXT.md` summarizes the first campaign and its API constraints.
 
 - `docs/CONTEXT.md`: API behaviour, quota, CreatorFlow findings, rules from the first campaign.
 - `docs/ARCHITECTURE.md`: requirements, proposed architecture, risks and open questions.
-- `reference-python/`: the working scripts from the first campaign (read-only reference, not part of the app).
 - `AGENTS.md`: instructions for coding agents working in this repository.
 
 ## Hosted frontend demo

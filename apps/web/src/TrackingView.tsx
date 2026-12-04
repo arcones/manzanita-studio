@@ -89,7 +89,7 @@ export function TrackingView({ post, hasUnsavedChanges, onActivityChanged }: Tra
               <FunnelBar label="Reciben el recurso" value={stats.resourcesDelivered} total={stats.matchingComments} />
             </div>
             <p className="muted">
-              💬 {stats.publicReplies} respuestas públicas · ⏰ {stats.remindersSent} recordatorios enviados
+              💬 {stats.publicReplies} respuestas públicas
             </p>
           </section>
 

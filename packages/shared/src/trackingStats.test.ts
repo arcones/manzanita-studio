@@ -15,7 +15,7 @@ const comments = [
 ];
 const deliveries = {
   a: { firstDmSentAt: "x", publicReplySentAt: "x", buttonTappedAt: "x", resourceSentAt: "x" },
-  b: { firstDmSentAt: "x", publicReplySentAt: "x", reminderSentAt: "x" },
+  b: { firstDmSentAt: "x", publicReplySentAt: "x" },
 };
 
 describe("computeTrackingStats", () => {
@@ -26,7 +26,7 @@ describe("computeTrackingStats", () => {
   });
 
   it("counts the delivery funnel", () => {
-    expect(stats).toMatchObject({ answered: 2, publicReplies: 2, buttonTaps: 1, resourcesDelivered: 1, remindersSent: 1 });
+    expect(stats).toMatchObject({ answered: 2, publicReplies: 2, buttonTaps: 1, resourcesDelivered: 1 });
     expect(stats.buttonTapRatePercent).toBe(50);
   });
 
