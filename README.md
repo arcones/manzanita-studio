@@ -2,15 +2,34 @@
 
 Comment-to-DM automation manager for creators on Instagram: a keyword in a comment triggers a private message with a button and a public reply. Tapping the button delivers the resource.
 
-The prototype runs locally with mock data and simulates Instagram replies.
+The demo uses sample posts and simulates Instagram replies. Changes reset on reload, and link validation checks URL format only.
 
-- `docs/ARCHITECTURE.md`: requirements, proposed architecture, risks and open questions.
-- `AGENTS.md`: instructions for coding agents working in this repository.
+## Local frontend demo
 
-## Hosted frontend demo
+Run from the repository root with Node.js 24.
 
-GitHub Actions builds and publishes the frontend demo to Netlify on pushes to `main`. Demo changes are stored in memory for the current page session. Link validation checks URL format only. The demo needs no API, Instagram credentials, or database.
+```sh
+npm ci
+npm run dev --workspace @manzanita/web -- --mode demo
+```
 
-Create a Netlify project and configure the GitHub Actions variable `NETLIFY_SITE_ID` with its Project ID. Store a Netlify access token in the GitHub Actions secret `NETLIFY_AUTH_TOKEN`. If the project is linked to Git, stop Netlify builds so the **Deploy frontend demo to Netlify** workflow handles publishing. The workflow reports the live URL in the `netlify-production` deployment.
+Open http://localhost:5173/. To build the static demo, run `npm exec --workspace @manzanita/web -- vite build --mode demo`.
 
-To build the same demo locally, run `npm exec --workspace @manzanita/web -- vite build --mode demo` from the repository root.
+## Netlify deployment
+
+For a Git-linked Netlify project, use these settings.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Project or package directory | `apps/web` |
+| Base directory | Leave blank to build from the repository root |
+| Build command | `npm exec --workspace @manzanita/web -- vite build --mode demo` |
+| Publish directory | `apps/web/dist` |
+| Functions directory | Leave blank |
+
+The root [netlify.toml](netlify.toml) sets the build command, publish directory, and Node.js 24. The static demo requires no API, database, Instagram credentials, or environment variables in the Netlify UI.
+
+If GitHub Actions handles publishing, stop Netlify's Git-triggered builds to avoid duplicate deploys. The [deployment workflow](.github/workflows/netlify.yml) runs on pushes to `main` and uses the GitHub Actions variable `NETLIFY_SITE_ID` and secret `NETLIFY_AUTH_TOKEN`. It reports the live URL in the `netlify-production` deployment.
+
+See [the architecture](docs/ARCHITECTURE.md) for the first iteration's scope.
