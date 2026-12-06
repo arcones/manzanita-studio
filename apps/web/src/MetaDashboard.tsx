@@ -68,9 +68,13 @@ export function MetaDashboard() {
           <p>Comprobando la sesión…</p>
         ) : accounts.length === 0 ? (
           <>
+            <h2>Crea tu cuenta en Manzanita Studio</h2>
             {loginResult === "failed" && <p role="alert">No se pudo iniciar sesión con Meta.</p>}
             {loginResult === "no-account" && <p role="alert">Meta no dio acceso a una cuenta profesional autorizada para esta prueba.</p>}
-            <a href="/api/meta/login">Continuar con Meta</a>
+            <div className="account-actions">
+              <a className="primary" href="/api/meta/login">Continuar con Meta</a>
+              <a href="/demo">Probar la demo</a>
+            </div>
           </>
         ) : (
           <>

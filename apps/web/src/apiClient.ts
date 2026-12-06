@@ -1,4 +1,5 @@
 import type { Automation, CommentDelivery, PostStats, SampleComment } from "@manzanita/shared";
+import { isDemoRoute } from "./routes.js";
 
 export interface PostWithAutomation {
   mediaId: string;
@@ -16,7 +17,7 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
 }
 
 export async function fetchPosts(): Promise<PostWithAutomation[]> {
-  if (import.meta.env.MODE === "demo") return (await import("./demoApi.js")).fetchPosts();
+  if (isDemoRoute()) return (await import("./demoApi.js")).fetchPosts();
   const response = await fetch("/api/posts");
   if (!response.ok) throw new Error(await readErrorMessage(response, "No se pudieron cargar los posts"));
   return response.json();
@@ -28,7 +29,7 @@ export interface LinkCheckResult {
 }
 
 export async function checkLink(url: string): Promise<LinkCheckResult> {
-  if (import.meta.env.MODE === "demo") return (await import("./demoApi.js")).checkLink(url);
+  if (isDemoRoute()) return (await import("./demoApi.js")).checkLink(url);
   const response = await fetch("/api/check-link", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -39,7 +40,7 @@ export async function checkLink(url: string): Promise<LinkCheckResult> {
 }
 
 export async function saveAutomation(automation: Automation): Promise<Automation> {
-  if (import.meta.env.MODE === "demo") return (await import("./demoApi.js")).saveAutomation(automation);
+  if (isDemoRoute()) return (await import("./demoApi.js")).saveAutomation(automation);
   const response = await fetch(`/api/posts/${automation.mediaId}/automation`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
@@ -50,7 +51,7 @@ export async function saveAutomation(automation: Automation): Promise<Automation
 }
 
 export async function simulateAutomation(mediaId: string, commentId: string): Promise<CommentDelivery> {
-  if (import.meta.env.MODE === "demo") return (await import("./demoApi.js")).simulateAutomation(mediaId, commentId);
+  if (isDemoRoute()) return (await import("./demoApi.js")).simulateAutomation(mediaId, commentId);
   const response = await fetch(`/api/posts/${mediaId}/comments/${commentId}/simulate-automation`, { method: "POST" });
   if (!response.ok) throw new Error(await readErrorMessage(response, "No se pudo simular la automatización"));
   return response.json();
@@ -61,7 +62,7 @@ export async function simulateManualReply(
   commentId: string,
   reply: { channel: "dm" | "public"; message: string },
 ): Promise<CommentDelivery> {
-  if (import.meta.env.MODE === "demo") return (await import("./demoApi.js")).simulateManualReply(mediaId, commentId, reply);
+  if (isDemoRoute()) return (await import("./demoApi.js")).simulateManualReply(mediaId, commentId, reply);
   const response = await fetch(`/api/posts/${mediaId}/comments/${commentId}/simulate-manual-reply`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

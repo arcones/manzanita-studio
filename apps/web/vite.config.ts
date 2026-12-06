@@ -1,7 +1,29 @@
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+function netlifyRedirects(): string {
+  const rules = ["/demo /index.html 200", "/demo/ /index.html 200"];
+  const configuredOrigin = process.env.META_API_ORIGIN?.trim();
+  if (configuredOrigin) {
+    const origin = new URL(configuredOrigin);
+    if (origin.protocol !== "https:" || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
+      throw new Error("META_API_ORIGIN must be an HTTPS origin without credentials or a path");
+    }
+    rules.unshift(`/api/meta/* ${origin.origin}/api/meta/:splat 200`);
+  }
+  return `${rules.join("\n")}\n`;
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: "netlify-redirects",
+      apply: "build",
+      generateBundle() {
+        this.emitFile({ type: "asset", fileName: "_redirects", source: netlifyRedirects() });
+      },
+    },
+  ],
   server: { port: 5173, proxy: { "/api": "http://127.0.0.1:3000" } },
 });

@@ -1,5 +1,5 @@
 [build]
-command = "npm exec --workspace @manzanita/web -- vite build --mode demo"
+command = "npm exec --workspace @manzanita/web -- vite build"
 publish = "apps/web/dist"
 
 [build.environment]
