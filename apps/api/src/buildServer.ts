@@ -5,16 +5,23 @@ import { registerAutomationRoutes } from "./registerAutomationRoutes.js";
 import { registerSimulationRoutes } from "./registerSimulationRoutes.js";
 import { SimulatedActivityStore } from "./simulatedActivityStore.js";
 import { registerWebhookRoutes, type WebhookConfiguration } from "./registerWebhookRoutes.js";
+import { registerMetaRoutes, type MetaConfiguration } from "./registerMetaRoutes.js";
 
 export interface ServerConfiguration {
   webhook?: WebhookConfiguration;
   automationStore?: AutomationStore;
   linkChecker?: LinkChecker;
   simulatedActivityStore?: SimulatedActivityStore;
+  meta?: MetaConfiguration;
 }
 
 export function buildServer(configuration: ServerConfiguration) {
-  const server = Fastify({ logger: true });
+  const server = Fastify({ logger: !configuration.meta });
+
+  if (configuration.meta) {
+    registerMetaRoutes(server, configuration.meta);
+    return server;
+  }
 
   server.addContentTypeParser("application/json", { parseAs: "buffer" }, (request, rawBody, done) => {
     request.rawBody = rawBody as Buffer;

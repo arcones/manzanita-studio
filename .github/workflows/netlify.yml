@@ -1,9 +1,7 @@
 name: Deploy frontend demo to Netlify
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -14,12 +12,8 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment:
-      name: netlify-production
-      url: ${{ steps.publish.outputs.url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,12 +25,11 @@ jobs:
       - run: zip -qr "$RUNNER_TEMP/frontend-demo.zip" .
         working-directory: apps/web/dist
       - name: Publish demo
-        id: publish
         env:
-          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID }}
+          NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID || secrets.NETLIFY_SITE_ID }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
         run: |
-          : "${NETLIFY_SITE_ID:?Set the Netlify project ID in GitHub Actions variables}"
+          : "${NETLIFY_SITE_ID:?Set NETLIFY_SITE_ID as a GitHub Actions repository variable or secret}"
           : "${NETLIFY_AUTH_TOKEN:?Set the Netlify access token in GitHub Actions secrets}"
           api=https://api.netlify.com/api/v1
           deploy_id=$(curl --fail --silent --show-error --max-time 45 \
@@ -51,7 +44,7 @@ jobs:
             case $(jq -er '.state' <<< "$deploy") in
               ready)
                 url=$(jq -er '.ssl_url' <<< "$deploy")
-                printf 'url=%s\n' "$url" >> "$GITHUB_OUTPUT"
+                printf '[View the Netlify demo](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
                 ;;
               error)
