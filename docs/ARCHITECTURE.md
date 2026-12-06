@@ -37,18 +37,16 @@ Set these variables in the backend environment:
 
 ### D1 migrations in GitHub Actions
 
-Create a CLI-driven workspace in HCP Terraform and set its execution mode to **Local**. GitHub Actions runs Terraform and HCP Terraform stores the state between runs.
-
 In GitHub, create the `d1-pilot` environment and configure these settings.
 
 | GitHub setting | Names |
 | --- | --- |
-| Variables | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, `TF_CLOUD_ORGANIZATION`, `TF_WORKSPACE` |
+| Variables | `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID` |
 | Optional variable | `CLOUDFLARE_D1_DATABASE_NAME` if the database is named something other than `manzanita-studio` |
-| Secrets | `CLOUDFLARE_D1_API_TOKEN` with D1 Edit and `HCP_TERRAFORM_TOKEN` with workspace state read/write access |
+| Secret | `CLOUDFLARE_D1_API_TOKEN` with D1 Edit |
 
-[Apply D1 migrations](../.github/workflows/d1-migrations.yml) runs on migration or infrastructure pushes to `feature/meta-login`. If the first run starts before the environment is configured, re-run it after adding the settings. Once the workflow is on the default branch, it can also be started manually from the Actions tab.
+The [Meta pilot workflow](../.github/workflows/d1-migrations.yml) runs on pushes to `feature/meta-login`. One job runs tests and type checking while another imports the existing database into [Terraform](../infra/cloudflare/main.tf), commits the validated D1 metadata state to the same branch, then applies pending [SQL migrations](../apps/api/migrations) with Wrangler. Terraform stops if the plan would change infrastructure. State-only commits do not trigger this workflow.
 
-The workflow imports the existing database into [Terraform](../infra/cloudflare/main.tf), stops if the plan would change infrastructure, and uses Wrangler to apply pending [SQL migrations](../apps/api/migrations). Apply the migrations before starting Fastify. The API still needs its own Cloudflare credentials in the backend environment.
+After both jobs succeed, the workflow uses the existing Netlify demo deployment configuration. Set `NETLIFY_SITE_ID` and `NETLIFY_AUTH_TOKEN` for the `netlify-production` environment. Fastify still needs its own Cloudflare credentials in the backend environment.
 
 Run `npm run dev --workspace @manzanita/api` with that environment and `npm run dev --workspace @manzanita/web -- --mode meta` for local development. Vite proxies `/api` to port 3000. Use the exact frontend origin when registering the callback. For a hosted pilot, build Vite with `--mode meta` and route `/api/meta/*` to Fastify on the same origin. Exclude OAuth callback query strings from proxy access logs. The existing Netlify workflow continues to build the sample demo.

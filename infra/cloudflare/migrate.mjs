@@ -14,9 +14,6 @@ const accountId = requiredEnvironment("CLOUDFLARE_ACCOUNT_ID");
 const databaseId = requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID");
 const databaseName = process.env.CLOUDFLARE_D1_DATABASE_NAME?.trim() || "manzanita-studio";
 const token = requiredEnvironment("CLOUDFLARE_D1_API_TOKEN");
-for (const name of ["TF_CLOUD_ORGANIZATION", "TF_WORKSPACE", "TF_TOKEN_app_terraform_io"]) {
-  requiredEnvironment(name);
-}
 const environment = {
   ...process.env,
   CLOUDFLARE_API_TOKEN: token,
@@ -41,7 +38,7 @@ const terraformDirectory = fileURLToPath(new URL(".", import.meta.url));
 const migrationsDirectory = fileURLToPath(new URL("../../apps/api/migrations/", import.meta.url));
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "manzanita-d1-"));
 
-try {
+function importDatabase() {
   const planPath = join(temporaryDirectory, "import.tfplan");
   const terraform = (args, capture) => run("terraform", [`-chdir=${terraformDirectory}`, ...args], capture);
   terraform(["init"]);
@@ -57,7 +54,9 @@ try {
     throw new Error("The Terraform plan does not reference the requested D1 database.");
   }
   terraform(["apply", planPath]);
+}
 
+function applyMigrations() {
   const wranglerConfigPath = join(temporaryDirectory, "wrangler.json");
   writeFileSync(wranglerConfigPath, JSON.stringify({
     name: "manzanita-studio-migrations",
@@ -71,6 +70,15 @@ try {
   }));
   run("npm", ["exec", "--yes", "--package=wrangler@4.171.0", "--", "wrangler", "--config", wranglerConfigPath,
     "d1", "migrations", "apply", "DB", "--remote", "--force"]);
+}
+
+try {
+  const phase = process.argv[2];
+  if (phase !== undefined && phase !== "import" && phase !== "apply") {
+    throw new Error("Expected migration phase: import or apply.");
+  }
+  if (phase !== "apply") importDatabase();
+  if (phase !== "import") applyMigrations();
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });
 }
