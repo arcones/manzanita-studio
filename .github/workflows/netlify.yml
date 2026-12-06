@@ -1,9 +1,6 @@
 name: Deploy frontend demo to Netlify
 
 on:
-  push:
-    branches: [main]
-  workflow_dispatch:
   workflow_call:
 
 permissions:

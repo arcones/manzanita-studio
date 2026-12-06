@@ -3,7 +3,7 @@ name: Meta pilot
 on:
   workflow_dispatch:
   push:
-    branches: [feature/meta-login]
+    branches: [main]
 
 permissions:
   contents: read
