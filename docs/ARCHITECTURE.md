@@ -17,9 +17,9 @@ Choose a free persistence option that fits the project's needs for accounts, aut
 
 ## Meta read-only pilot
 
-The `meta` frontend lists published media, likes, and comment counts for allowlisted professional Instagram accounts linked to Facebook Pages. The API reads media on demand. It keeps OAuth credentials and connected account details encrypted in Upstash Redis for the session lifetime. The browser receives an opaque HTTP-only session cookie and uses no persistent storage for account details or media. Logging out deletes the cloud session.
+The `meta` frontend lists published media, likes, and comment counts for allowlisted professional Instagram accounts granted through Meta Unified Login. The API reads media on demand. It keeps OAuth credentials and connected account details encrypted in Upstash Redis for the session lifetime. The browser receives an opaque HTTP-only session cookie and uses no persistent storage for account details or media. Logging out deletes the cloud session.
 
-Configure Facebook Login in the Meta app for the test user and register `<public-origin>/api/meta/callback` as a valid OAuth redirect URI. Use the supported Graph API version configured for the app. A pilot account needs the appropriate role and Page access.
+In the Meta app, create an Instagram Unified Login configuration with the Instagram account asset and a system-user access token (SUAT). Register `<public-origin>/api/meta/callback` as a valid OAuth redirect URI. Use the supported Graph API version configured for the app. The pilot checks media access for the configured Instagram IDs with the token returned by the OAuth code exchange.
 
 Set these variables in the backend environment:
 
@@ -28,6 +28,7 @@ Set these variables in the backend environment:
 | `APP_MODE` | `meta` |
 | `META_PUBLIC_ORIGIN` | Frontend origin, HTTPS for a hosted pilot |
 | `META_APP_ID`, `META_APP_SECRET` | Meta app credentials |
+| `META_LOGIN_CONFIG_ID` | Configuration ID from the generated Unified Login URL |
 | `META_GRAPH_VERSION` | Supported Graph API version, including the `v` prefix |
 | `META_ALLOWED_IG_IDS` | Comma-separated professional Instagram account IDs |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash Redis REST credentials |

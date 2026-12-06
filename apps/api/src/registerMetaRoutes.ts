@@ -4,6 +4,7 @@ import { SESSION_SECONDS, type MetaAccount, type MetaSessionStore } from "./meta
 
 export interface MetaConfiguration {
   appId: string;
+  loginConfigurationId: string;
   appSecret: string;
   graphVersion: string;
   publicOrigin: string;
@@ -16,11 +17,6 @@ interface GraphPage<Item> {
   paging?: { next?: string; cursors?: { after?: string } };
 }
 
-interface FacebookPage {
-  access_token?: string;
-  instagram_business_account?: { id: string; username: string };
-}
-
 function readCookie(request: FastifyRequest, name: string): string {
   const value = request.headers.cookie?.split(";").map((part) => part.trim())
     .find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1);
@@ -28,7 +24,7 @@ function readCookie(request: FastifyRequest, name: string): string {
 }
 
 export function registerMetaRoutes(server: FastifyInstance, configuration: MetaConfiguration) {
-  const { appId, appSecret, graphVersion, publicOrigin, allowedAccountIds, sessions } = configuration;
+  const { appId, loginConfigurationId, appSecret, graphVersion, publicOrigin, allowedAccountIds, sessions } = configuration;
   const redirectUri = `${publicOrigin}/api/meta/callback`;
   const secure = publicOrigin.startsWith("https:") ? "; Secure" : "";
   const cookiePrefix = secure ? "__Host-" : "";
@@ -61,10 +57,10 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
 
     routes.get("/login", async (_request, reply) => {
       const state = randomBytes(32).toString("hex");
-      const authorizationUrl = new URL(`https://www.facebook.com/${graphVersion}/dialog/oauth`);
+      const authorizationUrl = new URL("https://www.facebook.com/dialog/oauth");
       authorizationUrl.search = new URLSearchParams({
         client_id: appId, redirect_uri: redirectUri, state, response_type: "code",
-        scope: "pages_show_list,pages_read_engagement,instagram_basic",
+        config_id: loginConfigurationId, override_default_response_type: "true", prompt: "login",
       }).toString();
       return reply.header("Set-Cookie", cookie(stateCookie, state, 600)).redirect(authorizationUrl.toString());
     });
@@ -75,36 +71,27 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
       const { state, code } = request.query;
       if (!code || !state || state !== readCookie(request, stateCookie)) return reply.redirect("/?meta=failed");
       try {
-        const { access_token: shortToken } = await graph<{ access_token: string }>("oauth/access_token", {
+        const { access_token: accessToken, expires_in: expiresIn } = await graph<{ access_token: string; expires_in?: number }>("oauth/access_token", {
           client_id: appId, client_secret: appSecret, redirect_uri: redirectUri, code,
         });
-        const { access_token: userToken, expires_in: expiresIn } = await graph<{ access_token: string; expires_in?: number }>("oauth/access_token", {
-          grant_type: "fb_exchange_token", client_id: appId, client_secret: appSecret, fb_exchange_token: shortToken,
-        });
-        const accounts = new Map<string, MetaAccount>();
-        let after: string | undefined;
-        do {
-          const pages: GraphPage<FacebookPage> = await graph("me/accounts", {
-            fields: "access_token,instagram_business_account{id,username}",
-            ...(after ? { after } : {}),
-          }, userToken);
-          for (const page of pages.data) {
-            const account = page.instagram_business_account;
-            if (account && page.access_token && allowedAccountIds.has(account.id)) {
-              accounts.set(account.id, { ...account, accessToken: page.access_token });
-            }
+        if (!accessToken) return reply.redirect("/?meta=failed");
+        const verifiedAccounts = await Promise.allSettled([...allowedAccountIds].map(async (id): Promise<MetaAccount> => {
+          const account = await graph<{ id: string; username: string; media?: GraphPage<{ id: string }> }>(encodeURIComponent(id), {
+            fields: "id,username,media.limit(1){id}",
+          }, accessToken);
+          if (account.id !== id || !account.username || !Array.isArray(account.media?.data)) {
+            throw new Error("Instagram account access could not be verified");
           }
-          const nextCursor = pages.paging?.next ? pages.paging.cursors?.after : undefined;
-          after = nextCursor === after ? undefined : nextCursor;
-        } while (after);
-        if (!accounts.size) return reply.redirect("/?meta=no-account");
+          return { id, username: account.username, accessToken };
+        }));
+        const accounts = verifiedAccounts.flatMap((result) => result.status === "fulfilled" ? [result.value] : []);
+        if (!accounts.length) return reply.redirect("/?meta=no-account");
 
         const sessionId = randomBytes(32).toString("hex");
         const previousSession = readCookie(request, sessionCookie);
         if (previousSession) await sessions.delete(previousSession);
-        const seconds = Math.min(SESSION_SECONDS, expiresIn ?? SESSION_SECONDS);
-        if (seconds <= 0) return reply.redirect("/?meta=failed");
-        await sessions.save(sessionId, [...accounts.values()], seconds);
+        const seconds = Math.min(SESSION_SECONDS, expiresIn && expiresIn > 0 ? expiresIn : SESSION_SECONDS);
+        await sessions.save(sessionId, accounts, seconds);
         return reply.header("Set-Cookie", [clearState, cookie(sessionCookie, sessionId, seconds)]).redirect("/");
       } catch {
         return reply.redirect("/?meta=failed");

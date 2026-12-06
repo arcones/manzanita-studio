@@ -13,14 +13,16 @@ function requiredEnvironment(name: string): string {
 function loadMetaConfiguration(): MetaConfiguration {
   const origin = new URL(requiredEnvironment("META_PUBLIC_ORIGIN"));
   const graphVersion = requiredEnvironment("META_GRAPH_VERSION");
+  const loginConfigurationId = requiredEnvironment("META_LOGIN_CONFIG_ID");
   const allowedAccountIds = new Set(requiredEnvironment("META_ALLOWED_IG_IDS").split(",").map((id) => id.trim()));
   const localHttp = origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname);
-  if ((!localHttp && origin.protocol !== "https:") || !/^v\d+\.\d+$/.test(graphVersion) ||
+  if ((!localHttp && origin.protocol !== "https:") || !/^v\d+\.\d+$/.test(graphVersion) || !/^\d+$/.test(loginConfigurationId) ||
       [...allowedAccountIds].some((id) => !/^\d+$/.test(id))) {
-    throw new Error("Invalid Meta origin, Graph API version or Instagram allowlist");
+    throw new Error("Invalid Meta origin, Graph API version, login configuration or Instagram allowlist");
   }
   return {
     appId: requiredEnvironment("META_APP_ID"),
+    loginConfigurationId,
     appSecret: requiredEnvironment("META_APP_SECRET"),
     graphVersion,
     publicOrigin: origin.origin,

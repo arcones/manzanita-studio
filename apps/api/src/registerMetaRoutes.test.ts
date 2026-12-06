@@ -16,33 +16,40 @@ describe("Meta creator login", () => {
         return Response.json({ result: cloud.get(key) ?? null });
       }
       if (url.pathname.endsWith("/oauth/access_token")) {
-        return Response.json({ access_token: "mock-user-token", expires_in: 3600 });
+        expect(url.searchParams.get("code")).toBe("mock-code");
+        return Response.json({ access_token: "mock-system-token", expires_in: 0 });
       }
-      if (url.pathname.endsWith("/me/accounts")) {
-        return Response.json({ data: [
-          { access_token: "mock-page-token", instagram_business_account: { id: "101", username: "example_creator" } },
-          { access_token: "mock-other-token", instagram_business_account: { id: "102", username: "example_other" } },
-        ] });
+      if (url.pathname === "/v23.0/101") {
+        expect(url.searchParams.get("fields")).toBe("id,username,media.limit(1){id}");
+        return Response.json({ id: "101", username: "example_creator", media: { data: [] } });
+      }
+      if (url.pathname === "/v23.0/102") {
+        return Response.json({ error: "Account not granted" }, { status: 403 });
       }
       expect(url.pathname).toBe("/v23.0/101/media");
-      expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-page-token" });
+      expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-system-token" });
       return Response.json({ data: [{ id: "201", timestamp: "2026-01-01T12:00:00Z", comments_count: 7 }] });
     });
     vi.stubGlobal("fetch", fetchMock);
 
     const server = buildServer({ meta: {
       appId: "123",
+      loginConfigurationId: "456",
       appSecret: "mock-app-secret",
       graphVersion: "v23.0",
       publicOrigin: "https://studio.example.test",
-      allowedAccountIds: new Set(["101"]),
+      allowedAccountIds: new Set(["101", "102"]),
       sessions: createMetaSessionStore("https://redis.example.test", "mock-redis-token", Buffer.alloc(32, 1)),
     } });
 
     try {
       const login = await server.inject({ url: "/api/meta/login" });
       const cookies = login.cookies;
-      const state = new URL(String(login.headers.location)).searchParams.get("state");
+      const loginUrl = new URL(String(login.headers.location));
+      expect(loginUrl.searchParams.get("config_id")).toBe("456");
+      expect(loginUrl.searchParams.get("override_default_response_type")).toBe("true");
+      expect(loginUrl.searchParams.has("scope")).toBe(false);
+      const state = loginUrl.searchParams.get("state");
       expect(cookies[0]).toMatchObject({ value: state, httpOnly: true, secure: true });
       const callbackUrl = `/api/meta/callback?code=mock-code&state=${state}`;
       const invalid = await server.inject({ url: callbackUrl });
@@ -51,10 +58,11 @@ describe("Meta creator login", () => {
 
       const callback = await server.inject({ url: callbackUrl, cookies: { "__Host-manzanita_meta_state": String(state) } });
       expect(callback.headers.location).toBe("/");
+      expect(fetchMock.mock.calls.filter(([url]) => new URL(url).pathname.endsWith("/oauth/access_token"))).toHaveLength(1);
       const sessionCookie = callback.cookies.find(({ name }) => name === "__Host-manzanita_meta_session");
       expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true });
       expect(cloud.size).toBe(1);
-      expect(JSON.stringify([...cloud])).not.toContain("mock-page-token");
+      expect(JSON.stringify([...cloud])).not.toContain("mock-system-token");
 
       const sessionCookies = { "__Host-manzanita_meta_session": sessionCookie!.value };
       const session = await server.inject({ url: "/api/meta/session", cookies: sessionCookies });

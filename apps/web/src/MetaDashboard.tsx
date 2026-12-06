@@ -69,7 +69,7 @@ export function MetaDashboard() {
         ) : accounts.length === 0 ? (
           <>
             {loginResult === "failed" && <p role="alert">No se pudo iniciar sesión con Meta.</p>}
-            {loginResult === "no-account" && <p role="alert">No hay una cuenta profesional autorizada vinculada a tus páginas de Facebook.</p>}
+            {loginResult === "no-account" && <p role="alert">Meta no dio acceso a una cuenta profesional autorizada para esta prueba.</p>}
             <a href="/api/meta/login">Continuar con Meta</a>
           </>
         ) : (
