@@ -14,11 +14,6 @@ variable "account_id" {
   description = "Cloudflare account ID."
 }
 
-variable "database_id" {
-  type        = string
-  description = "ID of the existing D1 database to import."
-}
-
 variable "database_name" {
   type        = string
   description = "Name of the existing D1 database."
@@ -32,9 +27,4 @@ resource "cloudflare_d1_database" "manzanita_studio" {
   lifecycle {
     prevent_destroy = true
   }
-}
-
-import {
-  to = cloudflare_d1_database.manzanita_studio
-  id = "${var.account_id}/${var.database_id}"
 }

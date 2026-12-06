@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,7 +18,6 @@ const environment = {
   ...process.env,
   CLOUDFLARE_API_TOKEN: token,
   TF_VAR_account_id: accountId,
-  TF_VAR_database_id: databaseId,
   TF_VAR_database_name: databaseName,
   TF_INPUT: "0",
 };
@@ -39,21 +38,22 @@ const migrationsDirectory = fileURLToPath(new URL("../../apps/api/migrations/", 
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "manzanita-d1-"));
 
 function importDatabase() {
-  const planPath = join(temporaryDirectory, "import.tfplan");
+  const resourceAddress = "cloudflare_d1_database.manzanita_studio";
   const terraform = (args, capture) => run("terraform", [`-chdir=${terraformDirectory}`, ...args], capture);
   terraform(["init"]);
-  terraform(["plan", `-out=${planPath}`]);
-  const plan = JSON.parse(terraform(["show", "-json", planPath], true));
-  if (plan.resource_changes?.some(({ change }) => change.actions.some((action) => action !== "no-op"))) {
-    throw new Error("The Terraform plan changes infrastructure. Match the configuration to the existing D1 database before migrating.");
+  if (!existsSync(join(terraformDirectory, "terraform.tfstate"))) {
+    terraform(["import", resourceAddress, `${accountId}/${databaseId}`]);
   }
-  const database = plan.planned_values?.root_module?.resources?.find(
-    ({ address }) => address === "cloudflare_d1_database.manzanita_studio",
+  const state = JSON.parse(terraform(["show", "-json"], true));
+  const database = state.values?.root_module?.resources?.find(
+    ({ address }) => address === resourceAddress,
   );
   if (database?.values?.id !== databaseId || database.values?.account_id !== accountId) {
-    throw new Error("The Terraform plan does not reference the requested D1 database.");
+    throw new Error("The Terraform state does not reference the requested D1 database.");
   }
-  terraform(["apply", planPath]);
+  if (database.values.name !== databaseName) {
+    throw new Error("CLOUDFLARE_D1_DATABASE_NAME does not match the imported D1 database.");
+  }
 }
 
 function applyMigrations() {
