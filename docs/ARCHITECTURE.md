@@ -45,7 +45,7 @@ In GitHub, open **Settings → Secrets and variables → Actions** and configure
 | Optional variable | `CLOUDFLARE_D1_DATABASE_NAME` if the database is named something other than `manzanita-studio` |
 | Secret | `CLOUDFLARE_D1_API_TOKEN` with D1 Edit |
 
-The [Meta pilot workflow](../.github/workflows/d1-migrations.yml) runs on pushes to `feature/meta-login`. One job runs tests and type checking while another imports the existing database into [Terraform](../infra/cloudflare/main.tf), commits the validated D1 metadata state to the same branch, then applies pending [SQL migrations](../apps/api/migrations) with Wrangler. The import runs only when no state exists. The workflow verifies the database identity against the saved state before applying SQL migrations. State-only commits do not trigger this workflow.
+The [Meta pilot workflow](../.github/workflows/d1-migrations.yml) runs on pushes to `feature/meta-login`. One job runs tests and type checking while another verifies the database identity against the versioned [Terraform state](../infra/cloudflare/terraform.tfstate) and applies pending [SQL migrations](../apps/api/migrations) with Wrangler. Terraform manages the database configuration in [main.tf](../infra/cloudflare/main.tf).
 
 After both jobs succeed, the workflow publishes the Netlify demo using the `NETLIFY_SITE_ID` repository variable or secret and the `NETLIFY_AUTH_TOKEN` repository secret. The run summary links to the deployment. Fastify still needs its own Cloudflare credentials in the backend environment.
 
