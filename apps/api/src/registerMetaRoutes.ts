@@ -1,5 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
-import type { FastifyInstance, FastifyRequest } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import { createDefaultAutomation, type Automation, type SampleComment } from "@manzanita/shared";
+import { automationBodySchema } from "./metaAutomationSchema.js";
 import { SESSION_SECONDS, type MetaAccount, type MetaSessionStore } from "./metaSessionStore.js";
 
 export interface MetaConfiguration {
@@ -47,11 +49,38 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
     return response.json();
   }
 
+  type AccountParams = { accountId: string };
+  type PostParams = AccountParams & { mediaId: string };
+
+  async function getSessionAccounts(request: FastifyRequest) {
+    const sessionId = readCookie(request, sessionCookie);
+    const accounts = sessionId ? await sessions.read(sessionId) : null;
+    return accounts?.filter(({ id }) => allowedAccountIds.has(id)) ?? null;
+  }
+
+  async function authorizeAccount(request: FastifyRequest<{ Params: AccountParams }>, reply: FastifyReply) {
+    const accounts = await getSessionAccounts(request);
+    if (!accounts) {
+      reply.code(401).send();
+      return;
+    }
+    const account = accounts.find(({ id }) => id === request.params.accountId);
+    if (!account) reply.code(404).send();
+    return account;
+  }
+
+  async function ownsPost(account: MetaAccount, mediaId: string) {
+    if (!/^\d+$/.test(mediaId)) return false;
+    const media = await graph<{ owner?: { id: string } }>(mediaId, { fields: "owner" }, account.accessToken);
+    return media.owner?.id === account.id;
+  }
+
   server.register(async (routes) => {
     routes.addHook("onRequest", async (_request, reply) => {
       reply.header("Cache-Control", "no-store").header("Referrer-Policy", "no-referrer");
     });
-    routes.setErrorHandler((_error, _request, reply) => {
+    routes.setErrorHandler((error, _request, reply) => {
+      if (error && typeof error === "object" && "validation" in error) return reply.code(400).send({ message: "La configuración contiene campos no válidos." });
       reply.code(502).send({ message: "No se pudo completar la conexión con Meta." });
     });
 
@@ -99,18 +128,14 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
     });
 
     routes.get("/session", async (request, reply) => {
-      const sessionId = readCookie(request, sessionCookie);
-      const accounts = sessionId ? await sessions.read(sessionId) : null;
+      const accounts = await getSessionAccounts(request);
       if (!accounts) return reply.code(401).send();
-      return { accounts: accounts.filter(({ id }) => allowedAccountIds.has(id)).map(({ id, username }) => ({ id, username })) };
+      return { accounts: accounts.map(({ id, username }) => ({ id, username })) };
     });
 
-    routes.get<{ Params: { accountId: string }; Querystring: { after?: string } }>("/accounts/:accountId/posts", async (request, reply) => {
-      const sessionId = readCookie(request, sessionCookie);
-      const accounts = sessionId ? await sessions.read(sessionId) : null;
-      if (!accounts) return reply.code(401).send();
-      const account = accounts.find(({ id }) => id === request.params.accountId && allowedAccountIds.has(id));
-      if (!account) return reply.code(404).send();
+    routes.get<{ Params: AccountParams; Querystring: { after?: string } }>("/accounts/:accountId/posts", async (request, reply) => {
+      const account = await authorizeAccount(request, reply);
+      if (!account) return;
       const { after } = request.query;
       const page = await graph<GraphPage<{
         id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number;
@@ -119,8 +144,40 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
         limit: "25",
         ...(after ? { after } : {}),
       }, account.accessToken);
-      return { posts: page.data, nextCursor: page.paging?.next ? page.paging.cursors?.after : undefined };
+      const automations = await sessions.readAutomations(account.id, page.data.map(({ id }) => id));
+      return {
+        posts: page.data.map((post) => ({ ...post, automation: automations.get(post.id) ?? createDefaultAutomation(post.id) })),
+        nextCursor: page.paging?.next ? page.paging.cursors?.after : undefined,
+      };
     });
+
+    routes.get<{ Params: PostParams }>("/accounts/:accountId/posts/:mediaId/comments", async (request, reply) => {
+      const account = await authorizeAccount(request, reply);
+      if (!account) return;
+      const { mediaId } = request.params;
+      if (!await ownsPost(account, mediaId)) return reply.code(404).send();
+      const page = await graph<GraphPage<{
+        id: string; text?: string; timestamp: string; from?: { username?: string };
+      }>>(`${mediaId}/comments`, { fields: "id,text,timestamp,from{username}", limit: "100" }, account.accessToken);
+      const comments: SampleComment[] = page.data.flatMap(({ id, text, timestamp, from }) =>
+        typeof text === "string" ? [{ id, text, timestamp, username: from?.username ?? "" }] : []);
+      return { comments, partial: !!page.paging?.next || comments.length !== page.data.length };
+    });
+
+    routes.put<{ Params: PostParams; Body: Omit<Automation, "mediaId" | "enabled" | "testMode"> }>(
+      "/accounts/:accountId/posts/:mediaId/automation",
+      { schema: { body: automationBodySchema } },
+      async (request, reply) => {
+        if (request.headers.origin !== publicOrigin) return reply.code(403).send();
+        const account = await authorizeAccount(request, reply);
+        if (!account) return;
+        const { mediaId } = request.params;
+        if (!await ownsPost(account, mediaId)) return reply.code(404).send();
+        const automation: Automation = { ...request.body, mediaId, enabled: false, testMode: true };
+        await sessions.saveAutomation(account.id, automation);
+        return automation;
+      },
+    );
 
     routes.post("/logout", async (request, reply) => {
       if (request.headers.origin !== publicOrigin) return reply.code(403).send();

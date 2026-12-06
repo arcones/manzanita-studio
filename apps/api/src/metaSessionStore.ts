@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import type { Automation } from "@manzanita/shared";
 
 export interface MetaAccount {
   id: string;
@@ -87,6 +88,24 @@ export function createMetaSessionStore(accountId: string, databaseId: string, ap
       decipher.setAAD(Buffer.from(`session:${hash}`));
       decipher.setAuthTag(bytes.subarray(12, 28));
       return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
+    },
+    async readAutomations(accountId: string, mediaIds: string[]): Promise<Map<string, Automation>> {
+      if (!mediaIds.length) return new Map();
+      const [result] = await query({
+        sql: `SELECT media_id, configuration FROM instagram_automations
+              WHERE account_id = ? AND media_id IN (${mediaIds.map(() => "?").join(", ")})`,
+        params: [accountId, ...mediaIds],
+      });
+      return new Map(result?.results.map(({ media_id, configuration }) => [
+        String(media_id), JSON.parse(String(configuration)) as Automation,
+      ]));
+    },
+    async saveAutomation(accountId: string, automation: Automation) {
+      await query({
+        sql: `INSERT INTO instagram_automations (account_id, media_id, configuration) VALUES (?, ?, ?)
+              ON CONFLICT (account_id, media_id) DO UPDATE SET configuration = excluded.configuration`,
+        params: [accountId, automation.mediaId, JSON.stringify(automation)],
+      });
     },
     async delete(sessionId: string) {
       await query({ sql: "DELETE FROM meta_sessions WHERE session_hash = ?", params: [sessionHash(sessionId)] });

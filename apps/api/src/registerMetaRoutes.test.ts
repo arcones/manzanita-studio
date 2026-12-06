@@ -10,6 +10,7 @@ describe("Meta creator login", () => {
   it("binds the login to the browser and serves only the connected account from an encrypted cloud session", async () => {
     const database = new DatabaseSync(":memory:");
     database.exec(readFileSync(new URL("../migrations/0001_meta.sql", import.meta.url), "utf8"));
+    database.exec(readFileSync(new URL("../migrations/0002_automations.sql", import.meta.url), "utf8"));
     const fetchMock = vi.fn(async (input: string | URL, options?: RequestInit) => {
       const url = new URL(input);
       if (url.hostname === "api.cloudflare.com") {
@@ -33,6 +34,12 @@ describe("Meta creator login", () => {
       }
       if (url.pathname === "/v23.0/102") {
         return Response.json({ error: "Account not granted" }, { status: 403 });
+      }
+      if (url.pathname === "/v23.0/201" || url.pathname === "/v23.0/202") {
+        return Response.json({ owner: { id: url.pathname.endsWith("/201") ? "101" : "102" } });
+      }
+      if (url.pathname === "/v23.0/201/comments") {
+        return Response.json({ data: [{ id: "301", text: "receta", timestamp: "2026-01-01T12:05:00Z", from: { username: "example_reader" } }] });
       }
       expect(url.pathname).toBe("/v23.0/101/media");
       expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-system-token" });
@@ -83,6 +90,33 @@ describe("Meta creator login", () => {
       expect((await server.inject({ url: "/api/meta/accounts/102/posts", cookies: sessionCookies })).statusCode).toBe(404);
       const posts = await server.inject({ url: "/api/meta/accounts/101/posts", cookies: sessionCookies });
       expect(posts.json()).toMatchObject({ posts: [{ comments_count: 7 }] });
+
+      const postPath = "/api/meta/accounts/101/posts/201";
+      const comments = await server.inject({ url: `${postPath}/comments`, cookies: sessionCookies });
+      expect(comments.json()).toMatchObject({ comments: [{ username: "example_reader", text: "receta" }], partial: false });
+      expect((await server.inject({ url: "/api/meta/accounts/101/posts/202/comments", cookies: sessionCookies })).statusCode).toBe(404);
+
+      const edit = {
+        method: "PUT" as const,
+        url: `${postPath}/automation`,
+        cookies: sessionCookies,
+        payload: { ...posts.json().posts[0].automation, keyword: "receta", enabled: true, testMode: false },
+      };
+      expect((await server.inject(edit)).statusCode).toBe(403);
+      const forged = await server.inject({
+        ...edit,
+        url: "/api/meta/accounts/101/posts/202/automation",
+        headers: { origin: "https://studio.example.test" },
+      });
+      expect(forged.statusCode).toBe(404);
+      const saved = await server.inject({ ...edit, headers: { origin: "https://studio.example.test" } });
+      expect(saved.json()).toMatchObject({ mediaId: "201", keyword: "receta", enabled: false, testMode: true });
+      const reloaded = await server.inject({ url: "/api/meta/accounts/101/posts", cookies: sessionCookies });
+      expect(reloaded.json().posts[0].automation).toEqual(saved.json());
+      expect(database.prepare("SELECT account_id, media_id FROM instagram_automations").all())
+        .toEqual([{ account_id: "101", media_id: "201" }]);
+      expect(fetchMock.mock.calls.filter(([url]) => new URL(url).hostname === "graph.facebook.com")
+        .every(([, options]) => options?.method === undefined || options.method === "GET")).toBe(true);
 
       const logout = await server.inject({
         method: "POST", url: "/api/meta/logout", cookies: sessionCookies,

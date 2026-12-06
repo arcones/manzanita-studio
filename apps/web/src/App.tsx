@@ -1,6 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { Automation } from "@manzanita/shared";
-import { fetchPosts, saveAutomation, type PostWithAutomation } from "./apiClient.js";
+import {
+  fetchInstagramComments, fetchInstagramPosts, fetchPosts, saveInstagramAutomation, saveAutomation,
+  type InstagramCommentPreview, type PostWithAutomation,
+} from "./apiClient.js";
 import { AutomationForm } from "./AutomationForm.js";
 import { CommentPreviewTable } from "./CommentPreviewTable.js";
 import { TrackingView } from "./TrackingView.js";
@@ -11,23 +14,65 @@ function isAutomationActive(automation: Automation): boolean {
   return automation.enabled && !automation.testMode;
 }
 
-export function App() {
+export function App({ accountId, accountControls }: { accountId?: string; accountControls?: ReactNode }) {
   const [posts, setPosts] = useState<PostWithAutomation[]>([]);
   const [selectedMediaId, setSelectedMediaId] = useState<string>();
   const [draft, setDraft] = useState<Automation>();
   const [activeTab, setActiveTab] = useState<Tab>("configuration");
   const [errorMessage, setErrorMessage] = useState<string>();
   const [isSaving, setIsSaving] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string>();
+  const [loadingPosts, setLoadingPosts] = useState(true);
+  const [commentPreview, setCommentPreview] = useState<{ mediaId: string; data?: InstagramCommentPreview; error?: string }>();
 
   useEffect(() => {
-    fetchPosts()
-      .then((loadedPosts) => {
-        setPosts(loadedPosts);
-        const firstPost = loadedPosts[0];
-        if (firstPost) selectPost(firstPost);
+    const controller = new AbortController();
+    const request = accountId
+      ? fetchInstagramPosts(accountId, undefined, controller.signal)
+      : fetchPosts().then((posts) => ({ posts, nextCursor: undefined }));
+    request.then(({ posts: loadedPosts, nextCursor: cursor }) => {
+      if (controller.signal.aborted) return;
+      setPosts(loadedPosts);
+      setNextCursor(cursor);
+      const firstPost = loadedPosts[0];
+      if (firstPost) selectPost(firstPost);
+    }).catch((error: Error) => {
+      if (!controller.signal.aborted) setErrorMessage(error.message);
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoadingPosts(false);
+    });
+    return () => controller.abort();
+  }, [accountId]);
+
+  useEffect(() => {
+    if (!accountId || !selectedMediaId) return;
+    const controller = new AbortController();
+    fetchInstagramComments(accountId, selectedMediaId, controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) setCommentPreview({ mediaId: selectedMediaId, data });
       })
-      .catch((error: Error) => setErrorMessage(error.message));
-  }, []);
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setCommentPreview({ mediaId: selectedMediaId, error: "No se pudieron leer los comentarios. Comprueba el permiso de comentarios en Meta." });
+        }
+      });
+    return () => controller.abort();
+  }, [accountId, selectedMediaId]);
+
+  async function loadMorePosts() {
+    if (!accountId || !nextCursor || loadingPosts) return;
+    setLoadingPosts(true);
+    try {
+      const page = await fetchInstagramPosts(accountId, nextCursor);
+      setPosts((current) => [...new Map([...current, ...page.posts].map((post) => [post.mediaId, post])).values()]);
+      setNextCursor(page.nextCursor);
+      setErrorMessage(undefined);
+    } catch (error) {
+      setErrorMessage((error as Error).message);
+    } finally {
+      setLoadingPosts(false);
+    }
+  }
 
   function selectPost(post: PostWithAutomation) {
     setSelectedMediaId(post.mediaId);
@@ -39,7 +84,7 @@ export function App() {
     if (isSaving) return;
     setIsSaving(true);
     try {
-      const savedAutomation = await saveAutomation(automation);
+      const savedAutomation = accountId ? await saveInstagramAutomation(accountId, automation) : await saveAutomation(automation);
       setPosts((current) =>
         current.map((post) => (post.mediaId === savedAutomation.mediaId ? { ...post, automation: savedAutomation } : post)),
       );
@@ -61,6 +106,8 @@ export function App() {
 
   const selectedPost = posts.find((post) => post.mediaId === selectedMediaId);
   const savedAutomationIsActive = !!selectedPost && isAutomationActive(selectedPost.automation);
+  const selectedCommentPreview = commentPreview?.mediaId === selectedMediaId ? commentPreview : undefined;
+  const canViewTracking = savedAutomationIsActive || !!accountId;
   const hasUnsavedChanges = selectedPost && JSON.stringify(selectedPost.automation) !== JSON.stringify(draft);
 
   return (
@@ -69,8 +116,12 @@ export function App() {
         <h1>
           <span className="logo" aria-hidden="true">🍎</span> Manzanita Studio
         </h1>
-        <p className="local-banner">🌱 Demo con datos de ejemplo. No se envía nada a Instagram.</p>
-        <p><a href="/">Salir de la demo</a></p>
+        {accountId ? accountControls : (
+          <>
+            <p className="local-banner">🌱 Demo con datos de ejemplo. No se envía nada a Instagram.</p>
+            <p><a href="/">Salir de la demo</a></p>
+          </>
+        )}
         <h3 className="list-title">Tus posts</h3>
         <div className="post-items">
           {posts.map((post) => (
@@ -88,6 +139,9 @@ export function App() {
             </button>
           ))}
         </div>
+        {loadingPosts && <p className="muted">Cargando publicaciones…</p>}
+        {!loadingPosts && !errorMessage && posts.length === 0 && <p>No hay publicaciones.</p>}
+        {nextCursor && <button className="secondary" disabled={loadingPosts} onClick={() => void loadMorePosts()}>Cargar más</button>}
       </aside>
       <main>
         {errorMessage && <p className="error">{errorMessage}</p>}
@@ -97,13 +151,13 @@ export function App() {
               <button className={activeTab === "configuration" ? "tab active" : "tab"} onClick={() => setActiveTab("configuration")}>
                 ⚙️ Configuración
               </button>
-              {savedAutomationIsActive && (
+              {canViewTracking && (
                 <button className={activeTab === "tracking" ? "tab active" : "tab"} onClick={() => setActiveTab("tracking")}>
-                  📊 Seguimiento
+                  📊 {accountId ? "Seguimiento de prueba" : "Seguimiento"}
                 </button>
               )}
             </nav>
-            {activeTab === "configuration" || !savedAutomationIsActive ? (
+            {activeTab === "configuration" || !canViewTracking ? (
               <>
                 <AutomationForm
                   automation={draft}
@@ -112,6 +166,7 @@ export function App() {
                   hasUnsavedChanges={!!hasUnsavedChanges}
                   savedAutomationIsActive={savedAutomationIsActive}
                   isSaving={isSaving}
+                  previewOnly={!!accountId}
                 />
                 {savedAutomationIsActive && (
                   <section>
@@ -126,10 +181,24 @@ export function App() {
                     </button>
                   </section>
                 )}
-                <CommentPreviewTable automation={draft} comments={selectedPost.comments} />
+                {accountId && !selectedCommentPreview?.data ? (
+                  <section>
+                    <h2>Vista previa de comentarios</h2>
+                    {selectedPost.commentCount !== undefined && <p>Total de comentarios: <strong>{selectedPost.commentCount}</strong></p>}
+                    <p className="muted">{selectedCommentPreview?.error ?? "Cargando comentarios…"}</p>
+                  </section>
+                ) : (
+                  <CommentPreviewTable
+                    automation={draft}
+                    comments={selectedCommentPreview?.data?.comments ?? selectedPost.comments}
+                    totalComments={selectedPost.commentCount}
+                    partial={selectedCommentPreview?.data?.partial}
+                    isDemo={!accountId}
+                  />
+                )}
               </>
             ) : (
-              <TrackingView post={selectedPost} />
+              <TrackingView post={selectedPost} instagramPreview={accountId ? selectedCommentPreview?.data : undefined} isDemo={!accountId} />
             )}
           </>
         )}
