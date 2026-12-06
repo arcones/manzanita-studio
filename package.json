@@ -9,6 +9,7 @@
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "db:migrate": "node infra/cloudflare/migrate.mjs",
     "dev": "concurrently -n api,web -c blue,green \"npm run dev --workspace @manzanita/api\" \"npm run dev --workspace @manzanita/web\""
   },
   "devDependencies": {

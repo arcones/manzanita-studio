@@ -6,3 +6,8 @@ dist/
 *.log
 .DS_Store
 data/
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json

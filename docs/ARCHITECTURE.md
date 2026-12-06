@@ -35,6 +35,8 @@ Set these variables in the backend environment:
 | `CLOUDFLARE_D1_API_TOKEN` | Account-scoped API token with D1 Edit access |
 | `META_SESSION_ENCRYPTION_KEY` | Base64-encoded random 32-byte key |
 
-Before starting Fastify, create a D1 database and run [the initial migration](../apps/api/migrations/0001_meta.sql) in its Cloudflare console or apply it with Wrangler.
+Before starting Fastify, run `npm run db:migrate` from the repository root with Node.js 24 and Terraform installed. Set the three Cloudflare environment variables listed above. If the existing database has a different name, set `CLOUDFLARE_D1_DATABASE_NAME`.
+
+The command imports the existing database into [Terraform](../infra/cloudflare/main.tf) and stops if the plan would change infrastructure. Keep the Terraform state outside Git and reuse it for subsequent runs. Wrangler tracks the versioned SQL migrations in D1 and applies pending files from [the migrations directory](../apps/api/migrations). Run the same command whenever that directory changes.
 
 Run `npm run dev --workspace @manzanita/api` with that environment and `npm run dev --workspace @manzanita/web -- --mode meta` for local development. Vite proxies `/api` to port 3000. Use the exact frontend origin when registering the callback. For a hosted pilot, build Vite with `--mode meta` and route `/api/meta/*` to Fastify on the same origin. Exclude OAuth callback query strings from proxy access logs. The existing Netlify workflow continues to build the sample demo.
