@@ -10,3 +10,4 @@
 - Always commit completed changes and push the working branch to `origin`.
 - After merging a pull request, delete its branch from `origin` once the merge is confirmed. Keep the local branch.
 - Read `docs/ARCHITECTURE.md` before designing anything.
+- Keep `docs/ARCHITECTURE.md` limited to essential architecture decisions and constraints.
