@@ -10,7 +10,6 @@ permissions:
 
 jobs:
   verify:
-    if: github.event_name != 'pull_request' || github.head_ref != 'feature/meta-login'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
