@@ -14,6 +14,9 @@ const accountId = requiredEnvironment("CLOUDFLARE_ACCOUNT_ID");
 const databaseId = requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID");
 const databaseName = process.env.CLOUDFLARE_D1_DATABASE_NAME?.trim() || "manzanita-studio";
 const token = requiredEnvironment("CLOUDFLARE_D1_API_TOKEN");
+for (const name of ["TF_CLOUD_ORGANIZATION", "TF_WORKSPACE", "TF_TOKEN_app_terraform_io"]) {
+  requiredEnvironment(name);
+}
 const environment = {
   ...process.env,
   CLOUDFLARE_API_TOKEN: token,
