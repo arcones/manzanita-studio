@@ -49,6 +49,8 @@ body {
 main { padding: 1.8rem 2rem 3rem; max-width: 1020px; }
 main h2 { margin: 0 0 1rem; font-size: 1.35rem; color: var(--apple-red-dark); }
 section { margin-bottom: 2.2rem; }
+.account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.account-actions a.primary { text-decoration: none; }
 
 fieldset {
   margin: 0 0 1.3rem; padding: 1rem 1.3rem 0.5rem; border: 2px solid var(--line); border-radius: 22px;

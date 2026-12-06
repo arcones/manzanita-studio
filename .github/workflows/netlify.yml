@@ -1,4 +1,4 @@
-name: Deploy frontend demo to Netlify
+name: Deploy frontend to Netlify
 
 on:
   workflow_call:
@@ -21,10 +21,12 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
-      - run: npm exec --workspace @manzanita/web -- vite build --mode demo
-      - run: zip -qr "$RUNNER_TEMP/frontend-demo.zip" .
+      - run: npm exec --workspace @manzanita/web -- vite build
+        env:
+          META_API_ORIGIN: ${{ vars.META_API_ORIGIN }}
+      - run: zip -qr "$RUNNER_TEMP/frontend.zip" .
         working-directory: apps/web/dist
-      - name: Publish demo
+      - name: Publish frontend
         env:
           NETLIFY_SITE_ID: ${{ vars.NETLIFY_SITE_ID || secrets.NETLIFY_SITE_ID }}
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
@@ -35,7 +37,7 @@ jobs:
           deploy_id=$(curl --fail --silent --show-error --max-time 45 \
             --header "Authorization: Bearer $NETLIFY_AUTH_TOKEN" \
             --header 'Content-Type: application/zip' \
-            --data-binary "@$RUNNER_TEMP/frontend-demo.zip" \
+            --data-binary "@$RUNNER_TEMP/frontend.zip" \
             "$api/sites/$NETLIFY_SITE_ID/deploys" | jq -er '.id')
           for attempt in {1..30}; do
             deploy=$(curl --fail --silent --show-error --max-time 10 \
@@ -44,7 +46,7 @@ jobs:
             case $(jq -er '.state' <<< "$deploy") in
               ready)
                 url=$(jq -er '.ssl_url' <<< "$deploy")
-                printf '[View the Netlify demo](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
+                printf '[View Manzanita Studio](%s)\n' "$url" >> "$GITHUB_STEP_SUMMARY"
                 exit 0
                 ;;
               error)
