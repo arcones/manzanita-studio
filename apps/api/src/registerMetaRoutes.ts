@@ -91,7 +91,7 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
         const previousSession = readCookie(request, sessionCookie);
         if (previousSession) await sessions.delete(previousSession);
         const seconds = Math.min(SESSION_SECONDS, expiresIn && expiresIn > 0 ? expiresIn : SESSION_SECONDS);
-        await sessions.save(sessionId, accounts, seconds);
+        await sessions.save(sessionId, accounts, seconds, expiresIn);
         return reply.header("Set-Cookie", [clearState, cookie(sessionCookie, sessionId, seconds)]).redirect("/");
       } catch {
         return reply.redirect("/?meta=failed");

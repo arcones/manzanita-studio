@@ -28,8 +28,9 @@ function loadMetaConfiguration(): MetaConfiguration {
     publicOrigin: origin.origin,
     allowedAccountIds,
     sessions: createMetaSessionStore(
-      requiredEnvironment("UPSTASH_REDIS_REST_URL"),
-      requiredEnvironment("UPSTASH_REDIS_REST_TOKEN"),
+      requiredEnvironment("CLOUDFLARE_ACCOUNT_ID"),
+      requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID"),
+      requiredEnvironment("CLOUDFLARE_D1_API_TOKEN"),
       Buffer.from(requiredEnvironment("META_SESSION_ENCRYPTION_KEY"), "base64"),
     ),
   };

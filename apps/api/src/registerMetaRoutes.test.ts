@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildServer } from "./buildServer.js";
 import { createMetaSessionStore } from "./metaSessionStore.js";
@@ -6,14 +8,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe("Meta creator login", () => {
   it("binds the login to the browser and serves only the connected account from an encrypted cloud session", async () => {
-    const cloud = new Map<string, string>();
+    const database = new DatabaseSync(":memory:");
+    database.exec(readFileSync(new URL("../migrations/0001_meta.sql", import.meta.url), "utf8"));
     const fetchMock = vi.fn(async (input: string | URL, options?: RequestInit) => {
       const url = new URL(input);
-      if (url.hostname === "redis.example.test") {
-        const [command, key, value] = JSON.parse(String(options?.body)) as [string, string, string];
-        if (command === "SET") cloud.set(key, value);
-        if (command === "DEL") cloud.delete(key);
-        return Response.json({ result: cloud.get(key) ?? null });
+      if (url.hostname === "api.cloudflare.com") {
+        expect(url.pathname).toBe("/client/v4/accounts/example-account/d1/database/example-database/query");
+        expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-d1-token" });
+        const query = JSON.parse(String(options?.body));
+        const statements: { sql: string; params: string[] }[] = query.batch ?? [query];
+        const result = statements.map(({ sql, params }) => ({
+          success: true,
+          results: database.prepare(sql).all(...params),
+        }));
+        return Response.json({ success: true, result });
       }
       if (url.pathname.endsWith("/oauth/access_token")) {
         expect(url.searchParams.get("code")).toBe("mock-code");
@@ -39,7 +47,7 @@ describe("Meta creator login", () => {
       graphVersion: "v23.0",
       publicOrigin: "https://studio.example.test",
       allowedAccountIds: new Set(["101", "102"]),
-      sessions: createMetaSessionStore("https://redis.example.test", "mock-redis-token", Buffer.alloc(32, 1)),
+      sessions: createMetaSessionStore("example-account", "example-database", "mock-d1-token", Buffer.alloc(32, 1)),
     } });
 
     try {
@@ -61,8 +69,12 @@ describe("Meta creator login", () => {
       expect(fetchMock.mock.calls.filter(([url]) => new URL(url).pathname.endsWith("/oauth/access_token"))).toHaveLength(1);
       const sessionCookie = callback.cookies.find(({ name }) => name === "__Host-manzanita_meta_session");
       expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true });
-      expect(cloud.size).toBe(1);
-      expect(JSON.stringify([...cloud])).not.toContain("mock-system-token");
+      const connections = database.prepare("SELECT * FROM instagram_connections").all();
+      expect(connections).toMatchObject([{ account_id: "101", token_expires_at: null }]);
+      const sessions = database.prepare("SELECT * FROM meta_sessions").all();
+      expect(sessions).toHaveLength(1);
+      expect(JSON.stringify([connections, sessions])).not.toContain("mock-system-token");
+      expect(JSON.stringify(sessions)).not.toContain(sessionCookie!.value);
 
       const sessionCookies = { "__Host-manzanita_meta_session": sessionCookie!.value };
       const session = await server.inject({ url: "/api/meta/session", cookies: sessionCookies });
@@ -77,10 +89,12 @@ describe("Meta creator login", () => {
         headers: { origin: "https://studio.example.test" },
       });
       expect(logout.statusCode).toBe(204);
-      expect(cloud.size).toBe(0);
+      expect(database.prepare("SELECT * FROM meta_sessions").all()).toHaveLength(0);
+      expect(database.prepare("SELECT * FROM instagram_connections").all()).toEqual(connections);
       expect((await server.inject({ url: "/api/meta/session", cookies: sessionCookies })).statusCode).toBe(401);
     } finally {
       await server.close();
+      database.close();
     }
   });
 });
