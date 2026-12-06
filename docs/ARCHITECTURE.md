@@ -37,7 +37,7 @@ Set these variables in the backend environment:
 
 ### D1 migrations in GitHub Actions
 
-In GitHub, create the `d1-pilot` environment and configure these settings.
+In GitHub, open **Settings → Secrets and variables → Actions** and configure these repository settings.
 
 | GitHub setting | Names |
 | --- | --- |
@@ -47,6 +47,6 @@ In GitHub, create the `d1-pilot` environment and configure these settings.
 
 The [Meta pilot workflow](../.github/workflows/d1-migrations.yml) runs on pushes to `feature/meta-login`. One job runs tests and type checking while another imports the existing database into [Terraform](../infra/cloudflare/main.tf), commits the validated D1 metadata state to the same branch, then applies pending [SQL migrations](../apps/api/migrations) with Wrangler. Terraform stops if the plan would change infrastructure. State-only commits do not trigger this workflow.
 
-After both jobs succeed, the workflow uses the existing Netlify demo deployment configuration. Set `NETLIFY_SITE_ID` and `NETLIFY_AUTH_TOKEN` for the `netlify-production` environment. Fastify still needs its own Cloudflare credentials in the backend environment.
+After both jobs succeed, the workflow publishes the Netlify demo using the `NETLIFY_SITE_ID` repository variable or secret and the `NETLIFY_AUTH_TOKEN` repository secret. The run summary links to the deployment. Fastify still needs its own Cloudflare credentials in the backend environment.
 
 Run `npm run dev --workspace @manzanita/api` with that environment and `npm run dev --workspace @manzanita/web -- --mode meta` for local development. Vite proxies `/api` to port 3000. Use the exact frontend origin when registering the callback. For a hosted pilot, build Vite with `--mode meta` and route `/api/meta/*` to Fastify on the same origin. Exclude OAuth callback query strings from proxy access logs. The existing Netlify workflow continues to build the sample demo.
