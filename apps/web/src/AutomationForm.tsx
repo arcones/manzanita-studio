@@ -8,7 +8,8 @@ interface AutomationFormProps {
   hasUnsavedChanges: boolean;
   savedAutomationIsActive: boolean;
   isSaving: boolean;
-  previewOnly: boolean;
+  liveWorkspace: boolean;
+  activate?: () => void;
 }
 
 const NAME_HINT = `Escribe ${NAME_PLACEHOLDER} para mencionar a la persona con su @usuario de Instagram.`;
@@ -20,7 +21,7 @@ function describeLinkState(state: LinkCheckState): { className: string; text: st
   return undefined;
 }
 
-export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive, isSaving, previewOnly }: AutomationFormProps) {
+export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive, isSaving, liveWorkspace, activate }: AutomationFormProps) {
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
@@ -41,27 +42,30 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>💌 Primer mensaje privado, con botón</legend>
-        <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>
+        <legend>{liveWorkspace ? "💌 Mensaje privado" : "💌 Primer mensaje privado, con botón"}</legend>
+        <p className="muted">{liveWorkspace ? "El enlace al recurso se añade al final del mensaje." :
+          "Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos."}</p>
         <label>
           Mensaje
           <textarea value={automation.firstDmText} onChange={(event) => update("firstDmText", event.target.value)} />
           <small className="muted">{NAME_HINT}</small>
         </label>
-        <label>
+        {!liveWorkspace && <label>
           Texto del botón
           <input value={automation.firstDmButtonLabel} onChange={(event) => update("firstDmButtonLabel", event.target.value)} />
-        </label>
+        </label>}
       </fieldset>
 
       <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>🎁 Al pulsar el botón: mensaje con el recurso</legend>
-        <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
-        <label>
-          Mensaje
-          <textarea value={automation.resourceDmText} onChange={(event) => update("resourceDmText", event.target.value)} />
-          <small className="muted">{NAME_HINT}</small>
-        </label>
+        <legend>{liveWorkspace ? "🎁 Recurso" : "🎁 Al pulsar el botón: mensaje con el recurso"}</legend>
+        {!liveWorkspace && <>
+          <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
+          <label>
+            Mensaje
+            <textarea value={automation.resourceDmText} onChange={(event) => update("resourceDmText", event.target.value)} />
+            <small className="muted">{NAME_HINT}</small>
+          </label>
+        </>}
         <label>
           Enlace al recurso
           <input value={automation.resourceLink} onChange={(event) => update("resourceLink", event.target.value)} />
@@ -74,7 +78,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset disabled={savedAutomationIsActive || isSaving}>
+      {!liveWorkspace && <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>💬 Respuesta pública al comentario</legend>
         <label>
           Variantes (una por línea; se elige una distinta por comentario)
@@ -85,11 +89,9 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
           />
           <small className="muted">{NAME_HINT}</small>
         </label>
-      </fieldset>
+      </fieldset>}
 
-      {previewOnly ? (
-        <p className="muted">Modo prueba. Puedes guardar la configuración y previsualizar respuestas.</p>
-      ) : (
+      {!liveWorkspace && (
         <fieldset disabled={savedAutomationIsActive || isSaving}>
           <legend>🍏 Estado</legend>
           <label className="inline">
@@ -121,6 +123,15 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       <button className="primary" onClick={onSave} disabled={savedAutomationIsActive || isSaving || !hasUnsavedChanges || (isActive && !canActivate)}>
         {hasUnsavedChanges ? "Guardar cambios" : "Guardado"}
       </button>
+      {liveWorkspace && !savedAutomationIsActive && (
+        <>
+          <button type="button" className="primary" onClick={activate}
+            disabled={!activate || isSaving || !canActivate || !automation.keyword.trim() || !automation.firstDmText.trim()}>
+            Activar DM automático
+          </button>
+          {!activate && <p className="muted">El servidor todavía no tiene habilitado el envío de DMs.</p>}
+        </>
+      )}
     </section>
   );
 }

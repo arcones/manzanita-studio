@@ -39,14 +39,19 @@ export function TrackingView({ post, instagramPreview, isDemo }: TrackingViewPro
   const { automation, comments, deliveries, stats: postStats } = post;
   if (!isDemo) {
     const matches = instagramPreview && previewComments(automation, instagramPreview.comments).filter(({ matches }) => matches).length;
+    const privateReplies = Object.values(instagramPreview?.privateReplies ?? {});
+    const sent = privateReplies.filter((status) => status === "sent").length;
+    const unconfirmed = privateReplies.length - sent;
     return (
       <section>
-        <h2>Seguimiento de prueba</h2>
-        <p className="test-banner">Este panel usa datos reales del post. La automatización está en modo prueba.</p>
+        <h2>Seguimiento de DMs</h2>
+        <p>{automation.enabled && !automation.testMode ? "Envío automático activado" : "Envío automático desactivado"}</p>
         <div className="stat-grid">
           {postStats.likes !== undefined && <StatCard emoji="❤️" label="Me gusta" value={formatNumber(postStats.likes)} />}
           {post.commentCount !== undefined && <StatCard emoji="💬" label="Comentarios" value={formatNumber(post.commentCount)} />}
           {matches !== undefined && <StatCard emoji="✅" label="Coinciden con la palabra clave" value={formatNumber(matches)} note={instagramPreview?.partial ? "Entre los comentarios cargados" : undefined} />}
+          {instagramPreview?.privateReplies && <StatCard emoji="📨" label="DMs enviados" value={formatNumber(sent)} note={instagramPreview.partial ? "Entre los comentarios cargados" : undefined} />}
+          {unconfirmed > 0 && <StatCard emoji="⏳" label="Envíos sin confirmar" value={formatNumber(unconfirmed)} />}
         </div>
       </section>
     );

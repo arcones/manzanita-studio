@@ -1,5 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { createDefaultAutomation, type Automation, type SampleComment } from "@manzanita/shared";
+import { createDefaultAutomation, isPrivateReplyWindowOpen, parseInstagramTimestamp, type Automation, type SampleComment } from "@manzanita/shared";
+import { createInstagramGraph, InstagramCredentialUnavailable, type GraphPage } from "./instagramGraph.js";
+import { createInstagramPrivateReplySender } from "./instagramPrivateReply.js";
+import { formatAutomationDm, startInstagramAutomationWorker } from "./instagramAutomationWorker.js";
 import { automationBodySchema } from "./instagramAutomationSchema.js";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
 import type { createNetlifyIdentity } from "./netlifyIdentity.js";
@@ -7,18 +10,12 @@ import type { createNetlifyIdentity } from "./netlifyIdentity.js";
 export interface InstagramConfiguration {
   accountId: string;
   accessToken?: string;
+  privateRepliesEnabled?: boolean;
   graphVersion: string;
   publicOrigin: string;
   ownerId: string;
   readIdentityUser: ReturnType<typeof createNetlifyIdentity>;
   automations: InstagramAutomationStore;
-}
-
-class InstagramCredentialUnavailable extends Error {}
-
-interface GraphPage<Item> {
-  data: Item[];
-  paging?: { next?: string; cursors?: { after?: string } };
 }
 
 interface InstagramProfile {
@@ -27,23 +24,14 @@ interface InstagramProfile {
 }
 
 export function registerInstagramRoutes(server: FastifyInstance, configuration: InstagramConfiguration) {
-  const { accountId, accessToken, graphVersion, publicOrigin, ownerId, readIdentityUser, automations } = configuration;
+  const { accountId, accessToken, privateRepliesEnabled, graphVersion, publicOrigin, ownerId, readIdentityUser, automations } = configuration;
 
-  async function graph<Result>(path: string, query: Record<string, string>): Promise<Result> {
-    if (!accessToken) throw new InstagramCredentialUnavailable();
-    const url = new URL(`https://graph.facebook.com/${graphVersion}/${path}`);
-    url.search = new URLSearchParams(query).toString();
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-      redirect: "error",
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null) as { error?: { code?: number } } | null;
-      if (response.status === 401 || [102, 190].includes(body?.error?.code ?? 0)) throw new InstagramCredentialUnavailable();
-      throw new Error("Instagram request failed");
-    }
-    return response.json();
+  const graph = createInstagramGraph(graphVersion, accessToken);
+  const sendPrivateReply = createInstagramPrivateReplySender(accountId, graph, automations);
+  if (privateRepliesEnabled && accessToken) {
+    let stopWorker: (() => Promise<void>) | undefined;
+    server.addHook("onListen", async () => { stopWorker = startInstagramAutomationWorker(accountId, graph, automations); });
+    server.addHook("onClose", async () => { await stopWorker?.(); });
   }
 
   type AccountParams = { accountId: string };
@@ -86,7 +74,7 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
     routes.get("/session", async (_request, reply) => {
       try {
         const profile = await readProfile();
-        return { accounts: [{ id: accountId, username: profile.username }] };
+        return { accounts: [{ id: accountId, username: profile.username }], automationAvailable: Boolean(privateRepliesEnabled) };
       } catch (error) {
         if (!(error instanceof InstagramCredentialUnavailable)) throw error;
         return reply.code(200).send({ accounts: [], instagramUnavailable: true });
@@ -122,17 +110,69 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
       }>>(`${mediaId}/comments`, { fields: "id,text,timestamp,from{username}", limit: "100" });
       const comments: SampleComment[] = page.data.flatMap(({ id, text, timestamp, from }) =>
         typeof text === "string" ? [{ id, text, timestamp, username: from?.username ?? "" }] : []);
-      return { comments, partial: !!page.paging?.next || comments.length !== page.data.length };
+      return {
+        comments,
+        partial: !!page.paging?.next || comments.length !== page.data.length,
+        ...(privateRepliesEnabled && { privateReplies: await automations.readPrivateReplies(accountId, comments.map(({ id }) => id)) }),
+      };
     });
 
-    routes.put<{ Params: PostParams; Body: Omit<Automation, "mediaId" | "enabled" | "testMode"> }>(
+    routes.post<{ Params: PostParams & { commentId: string }; Body: { message: string; confirmed: true } }>(
+      "/accounts/:accountId/posts/:mediaId/comments/:commentId/private-reply",
+      {
+        bodyLimit: 8192,
+        schema: { body: {
+          type: "object",
+          required: ["message", "confirmed"],
+          properties: { message: { type: "string", minLength: 1, maxLength: 1000 }, confirmed: { const: true } },
+        } },
+      },
+      async (request, reply) => {
+        if (!privateRepliesEnabled || request.headers.origin !== publicOrigin) return reply.code(403).send();
+        const { mediaId, commentId } = request.params;
+        if (request.params.accountId !== accountId || !/^\d+$/.test(commentId) || !await ownsPost(mediaId)) {
+          return reply.code(404).send();
+        }
+        const message = request.body.message.trim();
+        if (!message || Buffer.byteLength(message) > 1000) {
+          return reply.code(400).send({ message: "Escribe un DM de hasta 1000 bytes." });
+        }
+        const comment = await graph<{ media?: { id?: string }; timestamp?: string }>(commentId, { fields: "media{id},timestamp" });
+        if (comment.media?.id !== mediaId) return reply.code(404).send();
+        const now = new Date();
+        if (!comment.timestamp || parseInstagramTimestamp(comment.timestamp) > now || !isPrivateReplyWindowOpen(comment.timestamp, now)) {
+          return reply.code(409).send({ message: "Este comentario ya no admite un DM." });
+        }
+        const status = await sendPrivateReply(commentId, message);
+        switch (status) {
+          case "sent": return { status };
+          case "skipped": return reply.code(409).send({ message: "Ya hay un envío registrado para este comentario. Revisa la conversación en Instagram." });
+          case "rejected": return reply.code(422).send({ message: "Instagram rechazó el DM. Revisa los permisos del token y si el comentario ya recibió una respuesta privada." });
+          case "unconfirmed": return reply.code(502).send({ message: "Instagram no confirmó el envío. Revisa la conversación antes de intentar otro envío." });
+        }
+      },
+    );
+
+    routes.put<{ Params: PostParams; Body: Omit<Automation, "mediaId" | "enabled" | "testMode"> & { enabled?: boolean; confirmed?: boolean } }>(
       "/accounts/:accountId/posts/:mediaId/automation",
       { schema: { body: automationBodySchema } },
       async (request, reply) => {
         if (request.headers.origin !== publicOrigin) return reply.code(403).send();
         const { mediaId } = request.params;
         if (request.params.accountId !== accountId || !await ownsPost(mediaId)) return reply.code(404).send();
-        const automation: Automation = { ...request.body, mediaId, enabled: false, testMode: true };
+        const { enabled = false, confirmed, ...fields } = request.body;
+        const automation: Automation = { ...fields, mediaId, enabled, testMode: !enabled };
+        if (enabled) {
+          if (!privateRepliesEnabled || confirmed !== true) {
+            return reply.code(403).send({ message: "Confirma la activación del envío automático de DMs." });
+          }
+          const resource = URL.parse(automation.resourceLink.trim());
+          if (!automation.keyword.trim() || !automation.firstDmText.trim() || !resource ||
+              !["http:", "https:"].includes(resource.protocol) || resource.username || resource.password ||
+              Buffer.byteLength(formatAutomationDm(automation, "x".repeat(30))) > 1000) {
+            return reply.code(400).send({ message: "Indica una palabra clave, un mensaje y un enlace válido. El DM completo debe caber en 1000 bytes." });
+          }
+        }
         await automations.saveAutomation(accountId, automation);
         return automation;
       },

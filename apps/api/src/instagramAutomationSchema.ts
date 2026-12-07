@@ -5,6 +5,8 @@ export const automationBodySchema = {
   additionalProperties: false,
   required: ["keyword", "firstDmText", "firstDmButtonLabel", "resourceDmText", "resourceLink", "publicReplyVariants"],
   properties: {
+    enabled: { type: "boolean" },
+    confirmed: { type: "boolean" },
     keyword: { type: "string", maxLength: 160 },
     firstDmText: message,
     firstDmButtonLabel: { type: "string", maxLength: 80 },

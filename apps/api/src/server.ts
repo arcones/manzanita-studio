@@ -25,6 +25,7 @@ function loadInstagramConfiguration(): InstagramConfiguration {
   return {
     accountId,
     accessToken: process.env.INSTAGRAM_ACCESS_TOKEN?.trim(),
+    privateRepliesEnabled: process.env.INSTAGRAM_PRIVATE_REPLIES_ENABLED === "true",
     graphVersion,
     publicOrigin: origin.origin,
     ownerId,

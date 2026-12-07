@@ -14,6 +14,7 @@ let identityCallback: ReturnType<typeof handleAuthCallback> | undefined;
 export function CreatorDashboard() {
   const [account, setAccount] = useState<Account | null>();
   const [signedIn, setSignedIn] = useState(false);
+  const [automationAvailable, setAutomationAvailable] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [invitationToken, setInvitationToken] = useState<string>();
   const [error, setError] = useState("");
@@ -42,11 +43,12 @@ export function CreatorDashboard() {
         setAccount(null);
         return;
       }
-      const session = await requestInstagram<{ accounts: Account[]; instagramUnavailable?: boolean }>(
+      const session = await requestInstagram<{ accounts: Account[]; instagramUnavailable?: boolean; automationAvailable?: boolean }>(
         "session", { signal: controller.signal },
       );
       if (controller.signal.aborted) return;
       setSignedIn(Boolean(session));
+      setAutomationAvailable(Boolean(session?.automationAvailable));
       setAccount(session?.accounts[0] ?? null);
       if (session?.instagramUnavailable) setError("Instagram no está disponible. Revisa el token del servidor.");
     }
@@ -73,7 +75,7 @@ export function CreatorDashboard() {
 
   if (account) {
     return (
-      <App key={account.id} accountId={account.id} accountControls={
+      <App key={account.id} accountId={account.id} automationAvailable={automationAvailable} accountControls={
         <>
           <span>@{account.username}</span>
           <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>
