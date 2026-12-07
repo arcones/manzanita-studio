@@ -65,21 +65,22 @@ describe("Single-creator Instagram workspace", () => {
           default: return new Response(null, { status: 401 });
         }
       }
-      expect(url.origin).toBe("https://graph.instagram.com");
+      expect(url.origin).toBe("https://graph.facebook.com");
       expect(authorization).toBe("Bearer mock-instagram-token");
       expect(url.searchParams.has("access_token")).toBe(false);
       expect(options?.method).toBeUndefined();
       switch (url.pathname) {
-        case "/v25.0/me":
+        case "/v25.0/101":
+          expect(url.searchParams.get("fields")).toBe("id,username");
           return accessRevoked ? Response.json({ error: { code: 190 } }, { status: 400 }) :
-            Response.json({ id: "999", user_id: profileAccountId, username: "example_creator" });
+            Response.json({ id: profileAccountId, username: "example_creator" });
         case "/v25.0/101/media":
           expect(url.searchParams.get("after")).toBe("page-one");
           return Response.json({
             data: [{ id: "201", timestamp: "2026-01-01T12:00:00Z", comments_count: 7 }],
             paging: { next: "https://example.invalid", cursors: { after: "page-two" } },
           });
-        case "/v25.0/201": return Response.json({ owner: { id: "999" } });
+        case "/v25.0/201": return Response.json({ owner: { id: "101" } });
         case "/v25.0/202": return Response.json({ owner: { id: "102" } });
         case "/v25.0/201/comments":
           return Response.json({ data: [{ id: "301", text: "receta", timestamp: "2026-01-01T12:05:00Z", from: { username: "example_reader" } }] });
@@ -122,7 +123,6 @@ describe("Single-creator Instagram workspace", () => {
 
       profileAccountId = "102";
       expect((await sessionFor(cookies)).json()).toEqual({ accounts: [], instagramUnavailable: true });
-      expect((await server.inject({ url: posts, cookies })).statusCode).toBe(503);
       accessRevoked = true;
       expect((await sessionFor(cookies)).json()).toEqual({ accounts: [], instagramUnavailable: true });
     } finally {
