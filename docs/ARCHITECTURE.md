@@ -3,6 +3,7 @@
 - **Local development** uses ngrok restricted to this machine’s public egress IP.
 - **Stack:** TypeScript monorepo with React/Vite on Netlify, Fastify, and Cloudflare D1. [Terraform](../infra/cloudflare/main.tf) manages D1. [GitHub Actions](../.github/workflows/d1-migrations.yml) runs tests and migrations on every push and publishes the frontend from `main` only.
 - **Automation:** The dashboard reads posts and comments from Instagram. D1 stores test-mode drafts by Instagram account and post. Real sends require explicit confirmation.
+- **Private replies:** The owner can confirm a manual DM to an eligible comment when enabled. D1 reserves each reply before the Graph request and blocks repeat sends when delivery is uncertain.
 
 ## Sign-in
 

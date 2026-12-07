@@ -10,3 +10,5 @@ Enable Netlify Identity with invite-only registration and email confirmation. Se
 - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, and `CLOUDFLARE_D1_API_TOKEN` configure D1. The schema migration creates the automation table on a fresh database and preserves existing drafts on upgrade.
 
 For production, set `META_API_ORIGIN` to the HTTPS API origin in the Netlify build environment. Set the Instagram token in the backend service's private environment. Rotate it there when it expires or is revoked.
+
+Set `INSTAGRAM_PRIVATE_REPLIES_ENABLED=true` on the API server to allow owner-confirmed private replies to Instagram comments. The token must have Instagram messaging access. The dashboard requires confirmation for each DM.
