@@ -2,18 +2,20 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildServer } from "./buildServer.js";
+import { createNetlifyIdentity } from "./netlifyIdentity.js";
 import { createMetaSessionStore } from "./metaSessionStore.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Meta creator login", () => {
-  it("uses a single-use email link to reopen an existing Instagram connection without Meta OAuth", async () => {
+  it("restores an existing connection only for the verified Identity user and binds OAuth state to that user", async () => {
     const database = new DatabaseSync(":memory:");
-    for (const migration of ["0001_meta.sql", "0003_email_login.sql"]) {
+    for (const migration of ["0001_meta.sql", "0003_email_login.sql", "0004_netlify_identity.sql"]) {
       database.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
     }
+    const identityOrigin = "https://studio.example.test";
     let accessRevoked = false;
-    vi.stubGlobal("fetch", async (input: string | URL, options?: RequestInit) => {
+    const fetchMock = vi.fn(async (input: string | URL, options?: RequestInit) => {
       const url = new URL(input);
       if (url.hostname === "api.cloudflare.com") {
         const query = JSON.parse(String(options?.body));
@@ -22,48 +24,59 @@ describe("Meta creator login", () => {
           success: true, results: database.prepare(sql).all(...params),
         })) });
       }
+      if (url.origin === identityOrigin) {
+        expect(url.pathname).toBe("/.netlify/identity/user");
+        switch (new Headers(options?.headers).get("Authorization")) {
+          case "Bearer owner.test.token": return Response.json({ id: "owner-id", confirmed_at: "2026-01-01" });
+          case "Bearer other.test.token": return Response.json({ id: "other-id", confirmed_at: "2026-01-01" });
+          case "Bearer pending.test.token": return Response.json({ id: "owner-id" });
+          default: return new Response(null, { status: 401 });
+        }
+      }
+      if (url.pathname === "/v23.0/oauth/access_token") return Response.json({ access_token: "mock-token" });
       expect(url.pathname).toBe("/v23.0/101");
       expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-token" });
-      return accessRevoked ? Response.json({ error: { code: 190 } }, { status: 400 }) : Response.json({ id: "101" });
+      return accessRevoked ? Response.json({ error: { code: 190 } }, { status: 400 }) :
+        Response.json({ id: "101", username: "example_creator", media: { data: [] } });
     });
-    const origin = "https://studio.example.test";
-    const address = "creator@example.test";
-    const sendLink = vi.fn(async (_url: string) => {});
+    vi.stubGlobal("fetch", fetchMock);
     const sessions = createMetaSessionStore("example-account", "example-database", "mock-d1-token", Buffer.alloc(32, 1));
     const server = buildServer({ meta: {
       appId: "123", loginConfigurationId: "456", appSecret: "mock-app-secret", graphVersion: "v23.0",
-      publicOrigin: origin, allowedAccountIds: new Set(["101"]), sessions,
-      emailLogin: { address, accountId: "101", sendLink },
+      publicOrigin: "https://app.example.test", allowedAccountIds: new Set(["101"]), sessions,
+      identity: {
+        readUser: createNetlifyIdentity(identityOrigin),
+        legacyConnection: { identityUserId: "owner-id", accountId: "101" },
+      },
     } });
     try {
-      await sessions.save("formerly-authorized-session", [{ id: "101", username: "example_creator", accessToken: "mock-token" }], 60);
-      await sessions.delete("formerly-authorized-session");
+      const account = { id: "101", username: "example_creator", accessToken: "mock-token" };
+      await sessions.save("formerly-authorized-session", [account], 60);
       expect((await server.inject({ url: "/api/meta/login" })).headers.location).toBe("/");
-      const requestLink = (email: string) => server.inject({
-        method: "POST", url: "/api/meta/email-link", headers: { origin }, payload: { email },
-      });
-      expect((await requestLink("unknown@example.test")).statusCode).toBe(202);
-      expect(sendLink).not.toHaveBeenCalled();
-      expect((await requestLink(address)).statusCode).toBe(202);
-      expect((await requestLink(address)).statusCode).toBe(202);
-      expect(sendLink).toHaveBeenCalledTimes(1);
-      const token = new URL(sendLink.mock.calls[0]![0]).hash.slice("#acceso=".length);
-      const redeem = () => server.inject({
-        method: "POST", url: "/api/meta/email-session", headers: { origin }, payload: { token },
-      });
-      const login = await redeem();
-      expect(login.statusCode).toBe(204);
-      expect((await redeem()).statusCode).toBe(401);
-      const { name, value } = login.cookies[0]!;
-      const cookies = { [name]: value };
-      const readSession = () => server.inject({ url: "/api/meta/session", cookies });
-      expect((await readSession()).json()).toEqual({ accounts: [{ id: "101", username: "example_creator" }] });
+      const ownerCookie = { nf_jwt: "owner.test.token" };
+      const otherCookie = { nf_jwt: "other.test.token" };
+      const sessionFor = (cookies: Record<string, string>) => server.inject({ url: "/api/meta/session", cookies });
+      expect((await sessionFor({ nf_jwt: "invalid.test.token" })).statusCode).toBe(401);
+      expect((await sessionFor({ nf_jwt: "pending.test.token" })).statusCode).toBe(401);
+      expect((await sessionFor(otherCookie)).json()).toEqual({ accounts: [] });
+      expect((await sessionFor(ownerCookie)).json()).toEqual({ accounts: [{ id: "101", username: "example_creator" }] });
+      expect(fetchMock.mock.calls.some(([url]) => new URL(url).pathname.endsWith("/oauth/access_token"))).toBe(false);
+      expect(await sessions.saveIdentityConnections("other-id", [account])).toBe(false);
+      expect((await sessionFor(otherCookie)).json()).toEqual({ accounts: [] });
+
+      const login = await server.inject({ url: "/api/meta/login", cookies: ownerCookie });
+      const state = new URL(String(login.headers.location)).searchParams.get("state");
+      const stateCookie = login.cookies[0]!;
+      const callback = `/api/meta/callback?code=example-code&state=${state}`;
+      expect((await server.inject({
+        url: callback, cookies: { ...otherCookie, [stateCookie.name]: stateCookie.value },
+      })).headers.location).toBe("/?meta=failed");
+      expect((await server.inject({
+        url: callback, cookies: { ...ownerCookie, [stateCookie.name]: stateCookie.value },
+      })).headers.location).toBe("/");
       accessRevoked = true;
-      expect((await readSession()).json()).toEqual({ accounts: [] });
-      expect(new URL(String((await server.inject({ url: "/api/meta/login", cookies })).headers.location)).hostname).toBe("www.facebook.com");
-      expect((await server.inject({ method: "POST", url: "/api/meta/logout", headers: { origin }, cookies })).statusCode).toBe(204);
-      expect((await readSession()).statusCode).toBe(401);
-      expect(database.prepare("SELECT account_id FROM instagram_connections").all()).toEqual([{ account_id: "101" }]);
+      expect((await sessionFor(ownerCookie)).json()).toEqual({ accounts: [], reconnect: true });
+      expect((await sessionFor({})).statusCode).toBe(401);
     } finally {
       await server.close();
       database.close();
@@ -74,6 +87,7 @@ describe("Meta creator login", () => {
     const database = new DatabaseSync(":memory:");
     database.exec(readFileSync(new URL("../migrations/0001_meta.sql", import.meta.url), "utf8"));
     database.exec(readFileSync(new URL("../migrations/0002_automations.sql", import.meta.url), "utf8"));
+    database.exec(readFileSync(new URL("../migrations/0004_netlify_identity.sql", import.meta.url), "utf8"));
     const fetchMock = vi.fn(async (input: string | URL, options?: RequestInit) => {
       const url = new URL(input);
       if (url.hostname === "api.cloudflare.com") {

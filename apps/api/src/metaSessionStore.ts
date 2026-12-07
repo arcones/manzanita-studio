@@ -61,31 +61,41 @@ export function createMetaSessionStore(accountId: string, databaseId: string, ap
   }
 
   return {
-    async issueEmailLink(accountId: string, token: string) {
+    async claimLegacyConnection(identityUserId: string, accountId: string) {
+      await query({
+        sql: "UPDATE instagram_connections SET identity_user_id = ? WHERE account_id = ? AND identity_user_id IS NULL",
+        params: [identityUserId, accountId],
+      });
+    },
+    async readIdentityConnections(identityUserId: string): Promise<MetaAccount[]> {
+      const [result] = await query({
+        sql: "SELECT account_id, encrypted_account FROM instagram_connections WHERE identity_user_id = ? AND (token_expires_at IS NULL OR token_expires_at > ?)",
+        params: [identityUserId, String(Math.floor(Date.now() / 1000))],
+      });
+      return result?.results.map(({ account_id, encrypted_account }) =>
+        decrypt(String(encrypted_account), `connection:${String(account_id)}`)) ?? [];
+    },
+    async hasIdentityConnection(identityUserId: string) {
+      const [result] = await query({
+        sql: "SELECT 1 FROM instagram_connections WHERE identity_user_id = ? LIMIT 1",
+        params: [identityUserId],
+      });
+      return Boolean(result?.results.length);
+    },
+    async saveIdentityConnections(identityUserId: string, accounts: MetaAccount[], tokenExpiresIn?: number) {
       const now = Math.floor(Date.now() / 1000);
-      const [result] = await query({
-        sql: `INSERT INTO email_login_links (account_id, token_hash, issued_at, expires_at) VALUES (?, ?, ?, ?)
-              ON CONFLICT (account_id) DO UPDATE SET token_hash = excluded.token_hash,
-                issued_at = excluded.issued_at, expires_at = excluded.expires_at
-              WHERE email_login_links.issued_at <= ? RETURNING account_id`,
-        params: [accountId, sessionHash(token), String(now), String(now + 600), String(now - 60)],
-      });
-      return result?.results.length === 1;
-    },
-    async consumeEmailLink(accountId: string, token: string) {
-      const [result] = await query({
-        sql: "UPDATE email_login_links SET expires_at = 0 WHERE account_id = ? AND token_hash = ? AND expires_at > ? RETURNING account_id",
-        params: [accountId, sessionHash(token), String(Math.floor(Date.now() / 1000))],
-      });
-      return result?.results.length === 1;
-    },
-    async readConnection(accountId: string): Promise<MetaAccount | null> {
-      const [result] = await query({
-        sql: "SELECT encrypted_account FROM instagram_connections WHERE account_id = ? AND (token_expires_at IS NULL OR token_expires_at > ?)",
-        params: [accountId, String(Math.floor(Date.now() / 1000))],
-      });
-      const value = result?.results[0]?.encrypted_account;
-      return typeof value === "string" ? decrypt(value, `connection:${accountId}`) : null;
+      const expiresAt = tokenExpiresIn && tokenExpiresIn > 0 ? String(now + tokenExpiresIn) : "";
+      const result = await query({ batch: accounts.map((account) => ({
+        sql: `INSERT INTO instagram_connections (account_id, encrypted_account, token_expires_at, updated_at, identity_user_id)
+              VALUES (?, ?, NULLIF(?, ''), ?, ?)
+              ON CONFLICT (account_id) DO UPDATE SET encrypted_account = excluded.encrypted_account,
+                token_expires_at = excluded.token_expires_at, updated_at = excluded.updated_at,
+                identity_user_id = excluded.identity_user_id
+              WHERE instagram_connections.identity_user_id IS NULL OR instagram_connections.identity_user_id = excluded.identity_user_id
+              RETURNING account_id`,
+        params: [account.id, encrypt(account, `connection:${account.id}`), expiresAt, String(now), identityUserId],
+      })) });
+      return result.some(({ results }) => results.length > 0);
     },
     async save(sessionId: string, accounts: MetaAccount[], seconds: number, tokenExpiresIn?: number) {
       const hash = sessionHash(sessionId);
@@ -100,7 +110,8 @@ export function createMetaSessionStore(accountId: string, databaseId: string, ap
           sql: `INSERT INTO instagram_connections (account_id, encrypted_account, token_expires_at, updated_at)
                 VALUES (?, ?, NULLIF(?, ''), ?)
                 ON CONFLICT (account_id) DO UPDATE SET encrypted_account = excluded.encrypted_account,
-                  token_expires_at = excluded.token_expires_at, updated_at = excluded.updated_at`,
+                  token_expires_at = excluded.token_expires_at, updated_at = excluded.updated_at
+                WHERE instagram_connections.identity_user_id IS NULL`,
           params: [account.id, encrypt(account, `connection:${account.id}`), expiresAt, String(now)],
         })),
         {

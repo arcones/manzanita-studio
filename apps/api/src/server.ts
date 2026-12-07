@@ -1,3 +1,4 @@
+import { createNetlifyIdentity } from "./netlifyIdentity.js";
 import { AutomationStore } from "./automationStore.js";
 import { buildServer } from "./buildServer.js";
 import { SimulatedActivityStore } from "./simulatedActivityStore.js";
@@ -14,40 +15,19 @@ function loadMetaConfiguration(): MetaConfiguration {
   const origin = new URL(requiredEnvironment("META_PUBLIC_ORIGIN"));
   const graphVersion = requiredEnvironment("META_GRAPH_VERSION");
   const loginConfigurationId = requiredEnvironment("META_LOGIN_CONFIG_ID");
-  const allowedAccountIds = new Set(requiredEnvironment("META_ALLOWED_IG_IDS").split(",").map((id) => id.trim()));
+  const allowedAccountIds = new Set((process.env.META_ALLOWED_IG_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean));
   const localHttp = origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname);
   if ((!localHttp && origin.protocol !== "https:") || !/^v\d+\.\d+$/.test(graphVersion) || !/^\d+$/.test(loginConfigurationId) ||
       [...allowedAccountIds].some((id) => !/^\d+$/.test(id))) {
     throw new Error("Invalid Meta origin, Graph API version, login configuration or Instagram allowlist");
   }
-  const emailAddress = process.env.STUDIO_LOGIN_EMAIL?.trim().toLowerCase();
-  const emailAccountId = process.env.STUDIO_LOGIN_IG_ID?.trim();
-  let emailLogin: MetaConfiguration["emailLogin"];
-  if (emailAddress || emailAccountId) {
-    if (!emailAddress || !/^[^\s@]+@[^\s@]+$/.test(emailAddress) || !emailAccountId || !allowedAccountIds.has(emailAccountId)) {
-      throw new Error("Email login requires a pilot email and an allowed Instagram account");
-    }
-    const apiKey = requiredEnvironment("RESEND_API_KEY");
-    const from = requiredEnvironment("STUDIO_LOGIN_FROM");
-    emailLogin = {
-      address: emailAddress,
-      accountId: emailAccountId,
-      async sendLink(url) {
-        const response = await fetch("https://api.resend.com/emails", {
-          method: "POST",
-          redirect: "error",
-          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            from,
-            to: [emailAddress],
-            subject: "Tu enlace para entrar en Manzanita Studio",
-            text: `Abre este enlace para iniciar sesión. Caduca en 10 minutos y solo se puede usar una vez.\n\n${url}`,
-          }),
-          signal: AbortSignal.timeout(10_000),
-        });
-        if (!response.ok) throw new Error("Email delivery failed");
-      },
-    };
+  const identityOrigin = process.env.NETLIFY_IDENTITY_ORIGIN?.trim();
+  const identityUserId = process.env.STUDIO_LEGACY_IDENTITY_USER_ID?.trim();
+  const legacyAccountId = process.env.STUDIO_LEGACY_IG_ID?.trim();
+  if ((!identityOrigin && !allowedAccountIds.size) ||
+      ((identityUserId || legacyAccountId) && (!identityOrigin || !identityUserId || !legacyAccountId ||
+        !/^\d+$/.test(legacyAccountId) || (allowedAccountIds.size > 0 && !allowedAccountIds.has(legacyAccountId))))) {
+    throw new Error("Invalid Netlify Identity or legacy account configuration");
   }
   return {
     appId: requiredEnvironment("META_APP_ID"),
@@ -56,7 +36,10 @@ function loadMetaConfiguration(): MetaConfiguration {
     graphVersion,
     publicOrigin: origin.origin,
     allowedAccountIds,
-    emailLogin,
+    identity: identityOrigin ? {
+      readUser: createNetlifyIdentity(identityOrigin),
+      legacyConnection: identityUserId && legacyAccountId ? { identityUserId, accountId: legacyAccountId } : undefined,
+    } : undefined,
     sessions: createMetaSessionStore(
       requiredEnvironment("CLOUDFLARE_ACCOUNT_ID"),
       requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID"),
