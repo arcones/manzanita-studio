@@ -25,6 +25,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
+  const missingResourceLink = !automation.resourceLink.trim();
   const canActivate = savedAutomationIsActive || linkState.kind === "accessible";
   const dmPreview = liveWorkspace ? formatAutomationDm(automation, "usuario_ejemplo").trim() : "";
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
@@ -134,9 +135,11 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       {liveWorkspace && !savedAutomationIsActive && (
         <>
           <button type="button" className="primary" onClick={activate}
-            disabled={!activate || isSaving || !canActivate || !automation.keyword.trim() || !automation.firstDmText.trim()}>
+            aria-describedby={missingResourceLink ? "activation-resource-hint" : undefined}
+            disabled={!activate || isSaving || !canActivate || missingResourceLink || !automation.keyword.trim() || !automation.firstDmText.trim()}>
             Activar DM automático
           </button>
+          {missingResourceLink && <p id="activation-resource-hint" className="muted">Añade el enlace al recurso para activar el DM automático.</p>}
           {!activate && <p className="muted">El servidor todavía no tiene habilitado el envío de DMs.</p>}
         </>
       )}
