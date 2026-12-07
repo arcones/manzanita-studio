@@ -98,19 +98,21 @@ export function MetaDashboard() {
           <p>Comprobando la sesión…</p>
         ) : (
           <>
-            {identityEnabled && !signedIn ? (
+            {identityEnabled === false ? (
+              <p>El acceso a Manzanita Studio aún no está habilitado.</p>
+            ) : identityEnabled && !signedIn ? (
               <IdentityForm recovering={recovering} />
-            ) : identityEnabled !== undefined ? (
+            ) : identityEnabled ? (
               <>
-                <h2>{identityEnabled ? (reconnect ? "Reconecta Instagram" : "Conecta tu cuenta de Instagram") : "Crea tu cuenta en Manzanita Studio"}</h2>
+                <h2>{reconnect ? "Reconecta Instagram" : "Conecta tu cuenta de Instagram"}</h2>
                 {loginResult === "failed" && <p role="alert">No se pudo conectar con Meta.</p>}
                 {loginResult === "no-account" && <p role="alert">Meta no dio acceso a una cuenta profesional autorizada.</p>}
                 {loginResult === "already-linked" && <p role="alert">Esa cuenta de Instagram ya está vinculada a otro usuario de Manzanita.</p>}
                 <div className="account-actions">
                   <a className="primary" href="/api/meta/login">
-                    {identityEnabled ? (reconnect ? "Reconectar Instagram" : "Conectar Instagram") : "Continuar con Meta"}
+                    {reconnect ? "Reconectar Instagram" : "Conectar Instagram"}
                   </a>
-                  {identityEnabled && <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>}
+                  <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>
                 </div>
               </>
             ) : null}
