@@ -26,6 +26,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
   const missingResourceLink = !automation.resourceLink.trim();
+  const missingPublicReply = automation.publicRepliesEnabled && !automation.publicReplyVariants.some((variant) => variant.trim());
   const canActivate = savedAutomationIsActive || linkState.kind === "accessible";
   const dmPreview = liveWorkspace ? formatAutomationDm(automation, "usuario_ejemplo").trim() : "";
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
@@ -87,18 +88,27 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         {resourceLinkField}
       </fieldset>}
 
-      {!liveWorkspace && <fieldset disabled={savedAutomationIsActive || isSaving}>
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>💬 Respuesta pública al comentario</legend>
-        <label>
-          Variantes (una por línea; se elige una distinta por comentario)
-          <textarea
-            rows={6}
-            value={automation.publicReplyVariants.join("\n")}
-            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
-          />
-          <small className="muted">{NAME_HINT}</small>
-        </label>
-      </fieldset>}
+        {liveWorkspace && (
+          <label className="inline">
+            <input type="checkbox" checked={Boolean(automation.publicRepliesEnabled)}
+              onChange={(event) => update("publicRepliesEnabled", event.target.checked)} />
+            Publicar una respuesta cuando se confirme el DM
+          </label>
+        )}
+        {(!liveWorkspace || automation.publicRepliesEnabled) && (
+          <label>
+            Variantes de respuesta (una por línea)
+            <textarea
+              rows={6}
+              value={automation.publicReplyVariants.join("\n")}
+              onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
+            />
+            <small className="muted">{NAME_HINT}</small>
+          </label>
+        )}
+      </fieldset>
 
       {!liveWorkspace && (
         <fieldset disabled={savedAutomationIsActive || isSaving}>
@@ -136,10 +146,11 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         <>
           <button type="button" className="primary" onClick={activate}
             aria-describedby={missingResourceLink ? "activation-resource-hint" : undefined}
-            disabled={!activate || isSaving || !canActivate || missingResourceLink || !automation.keyword.trim() || !automation.firstDmText.trim()}>
-            Activar DM automático
+            disabled={!activate || isSaving || !canActivate || missingResourceLink || missingPublicReply || !automation.keyword.trim() || !automation.firstDmText.trim()}>
+            {automation.publicRepliesEnabled ? "Activar DM y respuesta pública" : "Activar DM automático"}
           </button>
           {missingResourceLink && <p id="activation-resource-hint" className="muted">Añade el enlace al recurso para activar el DM automático.</p>}
+          {missingPublicReply && <p className="muted">Escribe al menos una variante de respuesta pública.</p>}
           {!activate && <p className="muted">El servidor todavía no tiene habilitado el envío de DMs.</p>}
         </>
       )}

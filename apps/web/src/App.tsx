@@ -110,8 +110,11 @@ export function App({ accountId, accountControls, automationAvailable }: { accou
   }
 
   function activateAutomation() {
-    if (!draft || !automationAvailable ||
-        !window.confirm("¿Activar DMs reales? Se enviará el mensaje con el enlace a quienes hayan comentado la palabra clave en los últimos 7 días y a quienes lo hagan a partir de ahora.")) return;
+    if (!draft || !automationAvailable) return;
+    const publicReplyNotice = draft.publicRepliesEnabled
+      ? " También se publicará una respuesta debajo de cada comentario coincidente cuyo DM esté confirmado, incluidos los DMs ya enviados."
+      : "";
+    if (!window.confirm("¿Activar la automatización? Se enviará el DM con el enlace a quienes hayan comentado la palabra clave en los últimos 7 días y a quienes lo hagan a partir de ahora." + publicReplyNotice)) return;
     void persistAutomation({ ...draft, enabled: true, testMode: false }, true);
   }
 

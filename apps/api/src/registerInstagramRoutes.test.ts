@@ -40,10 +40,11 @@ describe("Single-creator Instagram workspace", () => {
     }
   });
 
-  it("only lets the owner read Instagram, save drafts and explicitly send one private reply per comment", async () => {
+  it("requires owner confirmation and posts one public reply after each confirmed matching DM", async () => {
     const database = new DatabaseSync(":memory:");
     database.exec(migration);
     database.exec(readFileSync(new URL("../migrations/0007_instagram_private_replies.sql", import.meta.url), "utf8"));
+    database.exec(readFileSync(new URL("../migrations/0008_instagram_public_replies.sql", import.meta.url), "utf8"));
     const original = createDefaultAutomation("201");
     database.prepare("INSERT INTO instagram_automations VALUES (?, ?, ?)").run("101", "201", JSON.stringify(original));
 
@@ -53,6 +54,8 @@ describe("Single-creator Instagram workspace", () => {
     let accessRevoked = false;
     const recentComment = new Date(Date.now() - 3_600_000).toISOString();
     const automaticRecipients: string[] = [];
+    const publicMessages: { commentId: string; message: string }[] = [];
+    let includeNewComment = false;
     const fetchMock = vi.fn(async (input: string | URL, options?: RequestInit) => {
       const url = new URL(input);
       const authorization = new Headers(options?.headers).get("Authorization");
@@ -73,11 +76,20 @@ describe("Single-creator Instagram workspace", () => {
       expect(url.origin).toBe("https://graph.facebook.com");
       expect(authorization).toBe("Bearer mock-instagram-token");
       expect(url.searchParams.has("access_token")).toBe(false);
+      const publicCommentId = /^\/v25\.0\/(\d+)\/replies$/.exec(url.pathname)?.[1];
+      if (publicCommentId) {
+        expect(options?.method).toBe("POST");
+        expect(automaticRecipients).toContain(publicCommentId);
+        const { message } = JSON.parse(String(options?.body));
+        publicMessages.push({ commentId: publicCommentId, message });
+        if (publicCommentId === "310") throw new Error("Network timeout");
+        return Response.json({ id: "mock-public-reply-id" });
+      }
       if (url.pathname === "/v25.0/101/messages") {
         expect(options?.method).toBe("POST");
         const { recipient } = JSON.parse(String(options?.body));
         if (recipient.comment_id === "304") throw new Error("Network timeout");
-        if (recipient.comment_id === "305" || recipient.comment_id === "306") {
+        if (["305", "306", "310"].includes(recipient.comment_id)) {
           expect(JSON.parse(String(options?.body)).message).toEqual({ text: "Hola @example_reader\n\nhttps://resource.example.test/recipe" });
           automaticRecipients.push(recipient.comment_id);
           return Response.json({ message_id: "mock-automatic-message-id" });
@@ -112,10 +124,11 @@ describe("Single-creator Instagram workspace", () => {
             if (url.searchParams.get("after")) return Response.json({ data: [{ id: "306", text: "receta", timestamp: older, from }] });
             return Response.json({
               data: [
-                { id: "305", text: "receta", timestamp: recentComment, from },
+                { id: "305", text: "recetaa", timestamp: recentComment, from },
                 { id: "307", text: "un mensaje distinto", timestamp: recentComment, from },
                 { id: "308", text: "receta", timestamp: "2000-01-01T00:00:00Z", from },
                 { id: "309", text: "receta", timestamp: recentComment, from: { username: "example_creator" } },
+                ...(includeNewComment ? [{ id: "310", text: "receta", timestamp: recentComment, from }] : []),
               ],
               paging: { next: "https://example.invalid", cursors: { after: "next-comments" } },
             });
@@ -174,10 +187,11 @@ describe("Single-creator Instagram workspace", () => {
       expect((await send("304")).statusCode).toBe(409);
       expect(fetchMock.mock.calls.filter(([url]) => new URL(url).pathname.endsWith("/messages"))).toHaveLength(2);
 
-      const activate = (enabled: boolean, confirmed: boolean) => server.inject({
+      const activate = (enabled: boolean, confirmed: boolean, publicRepliesEnabled = false) => server.inject({
         method: "PUT", url: `${posts}/201/automation`, headers: { origin: publicOrigin }, cookies,
         payload: { ...automation, keyword: "receta", firstDmText: "Hola {nombre}",
-          resourceLink: "https://resource.example.test/recipe", enabled, confirmed },
+          resourceLink: "https://resource.example.test/recipe", enabled, confirmed, publicRepliesEnabled,
+          publicReplyVariants: ["Te envié el DM, {nombre}", "Revisa tus mensajes"] },
       });
       const scan = () => scanInstagramAutomations("101", createInstagramGraph("v25.0", "mock-instagram-token"), automations, () => false);
       expect((await activate(true, false)).statusCode).toBe(403);
@@ -187,9 +201,24 @@ describe("Single-creator Instagram workspace", () => {
       await scan();
       await scan();
       expect(automaticRecipients).toEqual(["306", "305"]);
+      expect(publicMessages).toEqual([]);
+      expect((await activate(true, false, true)).statusCode).toBe(403);
+      expect((await activate(true, true, true)).json()).toMatchObject({ publicRepliesEnabled: true });
+      includeNewComment = true;
+      await scan();
+      await scan();
+      expect(automaticRecipients).toEqual(["306", "305", "310"]);
+      expect(publicMessages.map(({ commentId }) => commentId)).toEqual(["306", "305", "310"]);
+      expect(new Set(publicMessages.slice(0, 2).map(({ message }) => message))).toEqual(
+        new Set(["Te envié el DM, @example_reader", "Revisa tus mensajes"]),
+      );
+      expect(await automations.readPublicReplies("101", ["305", "306", "310"])).toEqual({
+        "305": "sent", "306": "sent", "310": "unconfirmed",
+      });
       expect((await activate(false, false)).json()).toMatchObject({ enabled: false, testMode: true });
       await scan();
-      expect(automaticRecipients).toEqual(["306", "305"]);
+      expect(automaticRecipients).toEqual(["306", "305", "310"]);
+      expect(publicMessages).toHaveLength(3);
 
       profileAccountId = "102";
       expect((await sessionFor(cookies)).json()).toEqual({ accounts: [], instagramUnavailable: true });

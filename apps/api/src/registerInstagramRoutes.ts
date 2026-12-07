@@ -110,10 +110,14 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
       }>>(`${mediaId}/comments`, { fields: "id,text,timestamp,from{username}", limit: "100" });
       const comments: SampleComment[] = page.data.flatMap(({ id, text, timestamp, from }) =>
         typeof text === "string" ? [{ id, text, timestamp, username: from?.username ?? "" }] : []);
+      const commentIds = comments.map(({ id }) => id);
       return {
         comments,
         partial: !!page.paging?.next || comments.length !== page.data.length,
-        ...(privateRepliesEnabled && { privateReplies: await automations.readPrivateReplies(accountId, comments.map(({ id }) => id)) }),
+        ...(privateRepliesEnabled && {
+          privateReplies: await automations.readPrivateReplies(accountId, commentIds),
+          publicReplies: await automations.readPublicReplies(accountId, commentIds),
+        }),
       };
     });
 
@@ -165,6 +169,9 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
         if (enabled) {
           if (!privateRepliesEnabled || confirmed !== true) {
             return reply.code(403).send({ message: "Confirma la activación del envío automático de DMs." });
+          }
+          if (automation.publicRepliesEnabled && !automation.publicReplyVariants.some((variant) => variant.trim())) {
+            return reply.code(400).send({ message: "Escribe al menos una variante de respuesta pública." });
           }
           const resource = URL.parse(automation.resourceLink.trim());
           if (!automation.keyword.trim() || !automation.firstDmText.trim() || !resource ||

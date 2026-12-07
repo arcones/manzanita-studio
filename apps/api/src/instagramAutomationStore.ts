@@ -55,6 +55,36 @@ export function createInstagramAutomationStore(accountId: string, databaseId: st
       });
       return result?.results.length === 1;
     },
+    async readPublicReplies(accountId: string, commentIds: string[]) {
+      if (!commentIds.length) return {};
+      const [result] = await query({
+        sql: `SELECT comment_id, public_reply_sent FROM instagram_private_replies
+              WHERE account_id = ? AND public_reply_sent IS NOT NULL AND comment_id IN (SELECT value FROM json_each(?))`,
+        params: [accountId, JSON.stringify(commentIds)],
+      });
+      return Object.fromEntries((result?.results ?? []).map(({ comment_id, public_reply_sent }) =>
+        [String(comment_id), public_reply_sent === 1 ? "sent" : "unconfirmed"]));
+    },
+    async reservePublicReply(accountId: string, commentId: string, automation: Automation) {
+      const [result] = await query({
+        sql: `UPDATE instagram_private_replies SET public_reply_sent = 0
+              WHERE account_id = ? AND comment_id = ? AND sent = 1 AND public_reply_sent IS NULL
+                AND EXISTS (
+                  SELECT 1 FROM instagram_automations WHERE account_id = ? AND media_id = ? AND configuration = ?
+                    AND json_extract(configuration, '$.publicRepliesEnabled') = 1
+                )
+              RETURNING comment_id`,
+        params: [accountId, commentId, accountId, automation.mediaId, JSON.stringify(automation)],
+      });
+      return result?.results.length === 1;
+    },
+    async finishPublicReply(accountId: string, commentId: string, sent: boolean) {
+      await query({
+        sql: `UPDATE instagram_private_replies SET public_reply_sent = NULLIF(?, '')
+              WHERE account_id = ? AND comment_id = ? AND public_reply_sent = 0`,
+        params: [sent ? "1" : "", accountId, commentId],
+      });
+    },
     async readActiveAutomations(accountId: string): Promise<Automation[]> {
       const [result] = await query({
         sql: `SELECT configuration FROM instagram_automations
