@@ -1,6 +1,6 @@
-import { isPrivateReplyWindowOpen, matchesKeyword, NAME_PLACEHOLDER, parseInstagramTimestamp, personalizeMessage, type Automation } from "@manzanita/shared";
+import { choosePublicReply, formatAutomationDm, isPrivateReplyWindowOpen, matchesKeyword, parseInstagramTimestamp, type Automation } from "@manzanita/shared";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
-import type { createInstagramGraph, GraphPage } from "./instagramGraph.js";
+import { InstagramCredentialUnavailable, InstagramRequestRejected, type createInstagramGraph, type GraphPage } from "./instagramGraph.js";
 import { createInstagramPrivateReplySender } from "./instagramPrivateReply.js";
 
 const SCAN_INTERVAL_MS = 60_000;
@@ -10,12 +10,6 @@ interface InstagramComment {
   text?: string;
   timestamp?: string;
   from?: { username?: string; id?: string };
-}
-
-export function formatAutomationDm(automation: Pick<Automation, "firstDmText" | "resourceLink">, username: string) {
-  const message = username ? personalizeMessage(automation.firstDmText, username) :
-    automation.firstDmText.replaceAll(`@${NAME_PLACEHOLDER}`, "").replaceAll(NAME_PLACEHOLDER, "");
-  return `${message.trim()}\n\n${automation.resourceLink.trim()}`;
 }
 
 export async function scanInstagramAutomations(
@@ -28,7 +22,7 @@ export async function scanInstagramAutomations(
   if (!active.length || shouldStop()) return;
   const profile = await graph<{ id?: string; username?: string }>(accountId, { fields: "id,username" });
   if (profile.id !== accountId || !profile.username) return;
-  const candidates: { automation: Automation; comment: InstagramComment; timestamp: number }[] = [];
+  const candidates: { automation: Automation; comment: InstagramComment; timestamp: number; dmSent: boolean }[] = [];
   for (const automation of active) {
     if (shouldStop()) return;
     if (!/^\d+$/.test(automation.mediaId)) continue;
@@ -45,12 +39,22 @@ export async function scanInstagramAutomations(
         if (!/^\d+$/.test(comment.id) || !comment.timestamp || !comment.text || comment.from?.id === accountId ||
             (profile.username && comment.from?.username?.toLowerCase() === profile.username.toLowerCase())) return [];
         const timestamp = parseInstagramTimestamp(comment.timestamp).getTime();
-        if (timestamp > now.getTime() || !isPrivateReplyWindowOpen(comment.timestamp, now) ||
+        if (!Number.isFinite(timestamp) || timestamp > now.getTime() ||
             !matchesKeyword(comment.text, { keyword: automation.keyword })) return [];
+        if (!automation.publicRepliesEnabled && !isPrivateReplyWindowOpen(comment.timestamp, now)) return [];
         return [{ automation, comment, timestamp }];
       });
-      const sent = await store.readPrivateReplies(accountId, eligible.map(({ comment }) => comment.id));
-      candidates.push(...eligible.filter(({ comment }) => !sent[comment.id]));
+      const commentIds = eligible.map(({ comment }) => comment.id);
+      const sent = await store.readPrivateReplies(accountId, commentIds);
+      const publicReplies = automation.publicRepliesEnabled ? await store.readPublicReplies(accountId, commentIds) : {};
+      for (const candidate of eligible) {
+        const status = sent[candidate.comment.id];
+        if (status === "sent" && automation.publicRepliesEnabled && !publicReplies[candidate.comment.id]) {
+          candidates.push({ ...candidate, dmSent: true });
+        } else if (!status && isPrivateReplyWindowOpen(candidate.comment.timestamp ?? "", now)) {
+          candidates.push({ ...candidate, dmSent: false });
+        }
+      }
       cursor = page.paging?.next ? page.paging.cursors?.after : undefined;
       if (!cursor || seenCursors.has(cursor)) break;
       seenCursors.add(cursor);
@@ -59,15 +63,32 @@ export async function scanInstagramAutomations(
 
   const send = createInstagramPrivateReplySender(accountId, graph, store);
   candidates.sort((first, second) => first.timestamp - second.timestamp);
-  for (const { automation, comment } of candidates) {
+  for (const { automation, comment, dmSent } of candidates) {
     if (shouldStop()) return;
-    if (!isPrivateReplyWindowOpen(comment.timestamp ?? "", new Date())) continue;
-    const message = formatAutomationDm(automation, comment.from?.username ?? "");
-    if (Buffer.byteLength(message) > 1000) continue;
-    const status = await send(comment.id, message, automation);
-    if (status === "rejected") {
-      console.error("Instagram rejected an automated private reply");
-      return;
+    const username = comment.from?.username ?? "";
+    if (!dmSent) {
+      if (!isPrivateReplyWindowOpen(comment.timestamp ?? "", new Date())) continue;
+      const message = formatAutomationDm(automation, username);
+      if (Buffer.byteLength(message) > 1000) continue;
+      const status = await send(comment.id, message, automation);
+      if (status === "rejected") {
+        console.error("Instagram rejected an automated private reply");
+        return;
+      }
+      if (status !== "sent") continue;
+    }
+
+    if (!automation.publicRepliesEnabled || shouldStop()) continue;
+    const message = choosePublicReply(comment.id, username, automation.publicReplyVariants)?.trim();
+    if (!message || !await store.reservePublicReply(accountId, comment.id, automation)) continue;
+    try {
+      const result = await graph<{ id?: string }>(`${comment.id}/replies`, {}, { message });
+      if (result.id) await store.finishPublicReply(accountId, comment.id, true);
+    } catch (error) {
+      if (error instanceof InstagramRequestRejected || error instanceof InstagramCredentialUnavailable) {
+        await store.finishPublicReply(accountId, comment.id, false);
+        console.error("Instagram rejected an automated public reply");
+      }
     }
   }
 }

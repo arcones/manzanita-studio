@@ -1,4 +1,4 @@
-import { NAME_PLACEHOLDER, type Automation } from "@manzanita/shared";
+import { formatAutomationDm, NAME_PLACEHOLDER, type Automation } from "@manzanita/shared";
 import { useLinkCheck, type LinkCheckState } from "./useLinkCheck.js";
 
 interface AutomationFormProps {
@@ -25,8 +25,23 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
+  const missingResourceLink = !automation.resourceLink.trim();
+  const missingPublicReply = automation.publicRepliesEnabled && !automation.publicReplyVariants.some((variant) => variant.trim());
   const canActivate = savedAutomationIsActive || linkState.kind === "accessible";
+  const dmPreview = liveWorkspace ? formatAutomationDm(automation, "usuario_ejemplo").trim() : "";
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
+  const resourceLinkField = (
+    <label>
+      Enlace al recurso
+      <input value={automation.resourceLink} onChange={(event) => update("resourceLink", event.target.value)} />
+      {linkDescription && <small className={linkDescription.className}>{linkDescription.text}</small>}
+      {linkState.kind !== "empty" && linkState.kind !== "checking" && (
+        <button type="button" className="secondary" onClick={recheckLink}>
+          Comprobar de nuevo
+        </button>
+      )}
+    </label>
+  );
 
   return (
     <section className={savedAutomationIsActive ? "configuration-read-only" : undefined}>
@@ -42,9 +57,8 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       </fieldset>
 
       <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>{liveWorkspace ? "💌 Mensaje privado" : "💌 Primer mensaje privado, con botón"}</legend>
-        <p className="muted">{liveWorkspace ? "El enlace al recurso se añade al final del mensaje." :
-          "Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos."}</p>
+        <legend>{liveWorkspace ? "💌 Mensaje privado con el recurso" : "💌 Primer mensaje privado, con botón"}</legend>
+        {!liveWorkspace && <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>}
         <label>
           Mensaje
           <textarea value={automation.firstDmText} onChange={(event) => update("firstDmText", event.target.value)} />
@@ -54,42 +68,47 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
           Texto del botón
           <input value={automation.firstDmButtonLabel} onChange={(event) => update("firstDmButtonLabel", event.target.value)} />
         </label>}
-      </fieldset>
-
-      <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>{liveWorkspace ? "🎁 Recurso" : "🎁 Al pulsar el botón: mensaje con el recurso"}</legend>
-        {!liveWorkspace && <>
-          <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
-          <label>
-            Mensaje
-            <textarea value={automation.resourceDmText} onChange={(event) => update("resourceDmText", event.target.value)} />
-            <small className="muted">{NAME_HINT}</small>
-          </label>
-        </>}
-        <label>
-          Enlace al recurso
-          <input value={automation.resourceLink} onChange={(event) => update("resourceLink", event.target.value)} />
-          {linkDescription && <small className={linkDescription.className}>{linkDescription.text}</small>}
-          {linkState.kind !== "empty" && linkState.kind !== "checking" && (
-            <button type="button" className="secondary" onClick={recheckLink}>
-              Comprobar de nuevo
-            </button>
-          )}
-        </label>
+        {liveWorkspace && resourceLinkField}
+        {dmPreview && (
+          <figure className="dm-preview">
+            <figcaption>Vista previa del DM</figcaption>
+            <p>{dmPreview}</p>
+          </figure>
+        )}
       </fieldset>
 
       {!liveWorkspace && <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>💬 Respuesta pública al comentario</legend>
+        <legend>🎁 Al pulsar el botón: mensaje con el recurso</legend>
+        <p className="muted">Se envía por DM solo cuando la persona pulsa el botón del primer mensaje. Mensaje y enlace van juntos.</p>
         <label>
-          Variantes (una por línea; se elige una distinta por comentario)
-          <textarea
-            rows={6}
-            value={automation.publicReplyVariants.join("\n")}
-            onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
-          />
+          Mensaje
+          <textarea value={automation.resourceDmText} onChange={(event) => update("resourceDmText", event.target.value)} />
           <small className="muted">{NAME_HINT}</small>
         </label>
+        {resourceLinkField}
       </fieldset>}
+
+      <fieldset disabled={savedAutomationIsActive || isSaving}>
+        <legend>💬 Respuesta pública al comentario</legend>
+        {liveWorkspace && (
+          <label className="inline">
+            <input type="checkbox" checked={Boolean(automation.publicRepliesEnabled)}
+              onChange={(event) => update("publicRepliesEnabled", event.target.checked)} />
+            Publicar una respuesta cuando se confirme el DM
+          </label>
+        )}
+        {(!liveWorkspace || automation.publicRepliesEnabled) && (
+          <label>
+            Variantes de respuesta (una por línea)
+            <textarea
+              rows={6}
+              value={automation.publicReplyVariants.join("\n")}
+              onChange={(event) => update("publicReplyVariants", event.target.value.split("\n"))}
+            />
+            <small className="muted">{NAME_HINT}</small>
+          </label>
+        )}
+      </fieldset>
 
       {!liveWorkspace && (
         <fieldset disabled={savedAutomationIsActive || isSaving}>
@@ -126,9 +145,12 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
       {liveWorkspace && !savedAutomationIsActive && (
         <>
           <button type="button" className="primary" onClick={activate}
-            disabled={!activate || isSaving || !canActivate || !automation.keyword.trim() || !automation.firstDmText.trim()}>
-            Activar DM automático
+            aria-describedby={missingResourceLink ? "activation-resource-hint" : undefined}
+            disabled={!activate || isSaving || !canActivate || missingResourceLink || missingPublicReply || !automation.keyword.trim() || !automation.firstDmText.trim()}>
+            {automation.publicRepliesEnabled ? "Activar DM y respuesta pública" : "Activar DM automático"}
           </button>
+          {missingResourceLink && <p id="activation-resource-hint" className="muted">Añade el enlace al recurso para activar el DM automático.</p>}
+          {missingPublicReply && <p className="muted">Escribe al menos una variante de respuesta pública.</p>}
           {!activate && <p className="muted">El servidor todavía no tiene habilitado el envío de DMs.</p>}
         </>
       )}

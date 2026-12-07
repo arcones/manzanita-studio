@@ -51,6 +51,9 @@ main h2 { margin: 0 0 1rem; font-size: 1.35rem; color: var(--apple-red-dark); }
 section { margin-bottom: 2.2rem; }
 .account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
 .account-actions a.primary { text-decoration: none; }
+.dm-preview { margin: 0.9rem 0 0; }
+.dm-preview figcaption { margin-bottom: 0.35rem; font-size: 0.9rem; font-weight: 700; }
+.dm-preview p { width: fit-content; max-width: 100%; margin: 0; padding: 0.65rem 0.85rem; border-radius: 16px 16px 4px 16px; background: var(--blush); white-space: pre-wrap; overflow-wrap: anywhere; }
 
 fieldset {
   margin: 0 0 1.3rem; padding: 1rem 1.3rem 0.5rem; border: 2px solid var(--line); border-radius: 22px;

@@ -42,6 +42,9 @@ export function TrackingView({ post, instagramPreview, isDemo }: TrackingViewPro
     const privateReplies = Object.values(instagramPreview?.privateReplies ?? {});
     const sent = privateReplies.filter((status) => status === "sent").length;
     const unconfirmed = privateReplies.length - sent;
+    const publicReplies = Object.values(instagramPreview?.publicReplies ?? {});
+    const published = publicReplies.filter((status) => status === "sent").length;
+    const unconfirmedPublicReplies = publicReplies.length - published;
     return (
       <section>
         <h2>Seguimiento de DMs</h2>
@@ -52,6 +55,10 @@ export function TrackingView({ post, instagramPreview, isDemo }: TrackingViewPro
           {matches !== undefined && <StatCard emoji="✅" label="Coinciden con la palabra clave" value={formatNumber(matches)} note={instagramPreview?.partial ? "Entre los comentarios cargados" : undefined} />}
           {instagramPreview?.privateReplies && <StatCard emoji="📨" label="DMs enviados" value={formatNumber(sent)} note={instagramPreview.partial ? "Entre los comentarios cargados" : undefined} />}
           {unconfirmed > 0 && <StatCard emoji="⏳" label="Envíos sin confirmar" value={formatNumber(unconfirmed)} />}
+          {(automation.publicRepliesEnabled || publicReplies.length > 0) && (
+            <StatCard emoji="💬" label="Respuestas públicas" value={formatNumber(published)} note={instagramPreview?.partial ? "Entre los comentarios cargados" : undefined} />
+          )}
+          {unconfirmedPublicReplies > 0 && <StatCard emoji="⏳" label="Respuestas públicas sin confirmar" value={formatNumber(unconfirmedPublicReplies)} />}
         </div>
       </section>
     );

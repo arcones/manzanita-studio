@@ -6,6 +6,7 @@ export interface Automation {
   resourceDmText: string;
   resourceLink: string;
   publicReplyVariants: string[];
+  publicRepliesEnabled?: boolean;
   enabled: boolean;
   testMode: boolean;
 }

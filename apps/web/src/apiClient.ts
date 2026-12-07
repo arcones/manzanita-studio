@@ -30,6 +30,7 @@ export interface InstagramCommentPreview {
   comments: SampleComment[];
   partial: boolean;
   privateReplies?: Record<string, "sent" | "unconfirmed">;
+  publicReplies?: Record<string, "sent" | "unconfirmed">;
 }
 
 export async function requestInstagram<Response>(path: string, options?: RequestInit): Promise<Response | null> {
