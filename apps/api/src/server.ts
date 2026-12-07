@@ -20,6 +20,35 @@ function loadMetaConfiguration(): MetaConfiguration {
       [...allowedAccountIds].some((id) => !/^\d+$/.test(id))) {
     throw new Error("Invalid Meta origin, Graph API version, login configuration or Instagram allowlist");
   }
+  const emailAddress = process.env.STUDIO_LOGIN_EMAIL?.trim().toLowerCase();
+  const emailAccountId = process.env.STUDIO_LOGIN_IG_ID?.trim();
+  let emailLogin: MetaConfiguration["emailLogin"];
+  if (emailAddress || emailAccountId) {
+    if (!emailAddress || !/^[^\s@]+@[^\s@]+$/.test(emailAddress) || !emailAccountId || !allowedAccountIds.has(emailAccountId)) {
+      throw new Error("Email login requires a pilot email and an allowed Instagram account");
+    }
+    const apiKey = requiredEnvironment("RESEND_API_KEY");
+    const from = requiredEnvironment("STUDIO_LOGIN_FROM");
+    emailLogin = {
+      address: emailAddress,
+      accountId: emailAccountId,
+      async sendLink(url) {
+        const response = await fetch("https://api.resend.com/emails", {
+          method: "POST",
+          redirect: "error",
+          headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            from,
+            to: [emailAddress],
+            subject: "Tu enlace para entrar en Manzanita Studio",
+            text: `Abre este enlace para iniciar sesión. Caduca en 10 minutos y solo se puede usar una vez.\n\n${url}`,
+          }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (!response.ok) throw new Error("Email delivery failed");
+      },
+    };
+  }
   return {
     appId: requiredEnvironment("META_APP_ID"),
     loginConfigurationId,
@@ -27,6 +56,7 @@ function loadMetaConfiguration(): MetaConfiguration {
     graphVersion,
     publicOrigin: origin.origin,
     allowedAccountIds,
+    emailLogin,
     sessions: createMetaSessionStore(
       requiredEnvironment("CLOUDFLARE_ACCOUNT_ID"),
       requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID"),

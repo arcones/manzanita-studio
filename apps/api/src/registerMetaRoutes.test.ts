@@ -7,6 +7,69 @@ import { createMetaSessionStore } from "./metaSessionStore.js";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("Meta creator login", () => {
+  it("uses a single-use email link to reopen an existing Instagram connection without Meta OAuth", async () => {
+    const database = new DatabaseSync(":memory:");
+    for (const migration of ["0001_meta.sql", "0003_email_login.sql"]) {
+      database.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
+    }
+    let accessRevoked = false;
+    vi.stubGlobal("fetch", async (input: string | URL, options?: RequestInit) => {
+      const url = new URL(input);
+      if (url.hostname === "api.cloudflare.com") {
+        const query = JSON.parse(String(options?.body));
+        const statements: { sql: string; params: string[] }[] = query.batch ?? [query];
+        return Response.json({ success: true, result: statements.map(({ sql, params }) => ({
+          success: true, results: database.prepare(sql).all(...params),
+        })) });
+      }
+      expect(url.pathname).toBe("/v23.0/101");
+      expect(options?.headers).toMatchObject({ Authorization: "Bearer mock-token" });
+      return accessRevoked ? Response.json({ error: { code: 190 } }, { status: 400 }) : Response.json({ id: "101" });
+    });
+    const origin = "https://studio.example.test";
+    const address = "creator@example.test";
+    const sendLink = vi.fn(async (_url: string) => {});
+    const sessions = createMetaSessionStore("example-account", "example-database", "mock-d1-token", Buffer.alloc(32, 1));
+    const server = buildServer({ meta: {
+      appId: "123", loginConfigurationId: "456", appSecret: "mock-app-secret", graphVersion: "v23.0",
+      publicOrigin: origin, allowedAccountIds: new Set(["101"]), sessions,
+      emailLogin: { address, accountId: "101", sendLink },
+    } });
+    try {
+      await sessions.save("formerly-authorized-session", [{ id: "101", username: "example_creator", accessToken: "mock-token" }], 60);
+      await sessions.delete("formerly-authorized-session");
+      expect((await server.inject({ url: "/api/meta/login" })).headers.location).toBe("/");
+      const requestLink = (email: string) => server.inject({
+        method: "POST", url: "/api/meta/email-link", headers: { origin }, payload: { email },
+      });
+      expect((await requestLink("unknown@example.test")).statusCode).toBe(202);
+      expect(sendLink).not.toHaveBeenCalled();
+      expect((await requestLink(address)).statusCode).toBe(202);
+      expect((await requestLink(address)).statusCode).toBe(202);
+      expect(sendLink).toHaveBeenCalledTimes(1);
+      const token = new URL(sendLink.mock.calls[0]![0]).hash.slice("#acceso=".length);
+      const redeem = () => server.inject({
+        method: "POST", url: "/api/meta/email-session", headers: { origin }, payload: { token },
+      });
+      const login = await redeem();
+      expect(login.statusCode).toBe(204);
+      expect((await redeem()).statusCode).toBe(401);
+      const { name, value } = login.cookies[0]!;
+      const cookies = { [name]: value };
+      const readSession = () => server.inject({ url: "/api/meta/session", cookies });
+      expect((await readSession()).json()).toEqual({ accounts: [{ id: "101", username: "example_creator" }] });
+      accessRevoked = true;
+      expect((await readSession()).json()).toEqual({ accounts: [] });
+      expect(new URL(String((await server.inject({ url: "/api/meta/login", cookies })).headers.location)).hostname).toBe("www.facebook.com");
+      expect((await server.inject({ method: "POST", url: "/api/meta/logout", headers: { origin }, cookies })).statusCode).toBe(204);
+      expect((await readSession()).statusCode).toBe(401);
+      expect(database.prepare("SELECT account_id FROM instagram_connections").all()).toEqual([{ account_id: "101" }]);
+    } finally {
+      await server.close();
+      database.close();
+    }
+  });
+
   it("binds the login to the browser and serves only the connected account from an encrypted cloud session", async () => {
     const database = new DatabaseSync(":memory:");
     database.exec(readFileSync(new URL("../migrations/0001_meta.sql", import.meta.url), "utf8"));

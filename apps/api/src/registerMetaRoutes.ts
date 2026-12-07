@@ -12,7 +12,14 @@ export interface MetaConfiguration {
   publicOrigin: string;
   allowedAccountIds: ReadonlySet<string>;
   sessions: MetaSessionStore;
+  emailLogin?: {
+    address: string;
+    accountId: string;
+    sendLink(url: string): Promise<void>;
+  };
 }
+
+class MetaAccessExpired extends Error {}
 
 interface GraphPage<Item> {
   data: Item[];
@@ -26,12 +33,12 @@ function readCookie(request: FastifyRequest, name: string): string {
 }
 
 export function registerMetaRoutes(server: FastifyInstance, configuration: MetaConfiguration) {
-  const { appId, loginConfigurationId, appSecret, graphVersion, publicOrigin, allowedAccountIds, sessions } = configuration;
+  const { appId, loginConfigurationId, appSecret, graphVersion, publicOrigin, allowedAccountIds, sessions, emailLogin } = configuration;
   const redirectUri = `${publicOrigin}/api/meta/callback`;
   const secure = publicOrigin.startsWith("https:") ? "; Secure" : "";
   const cookiePrefix = secure ? "__Host-" : "";
   const stateCookie = `${cookiePrefix}manzanita_meta_state`;
-  const sessionCookie = `${cookiePrefix}manzanita_meta_session`;
+  const sessionCookie = `${cookiePrefix}${emailLogin ? "manzanita_email_session" : "manzanita_meta_session"}`;
   const cookie = (name: string, value: string, seconds: number) =>
     `${name}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${seconds}${secure}`;
 
@@ -45,16 +52,30 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
       redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) throw new Error("Meta request failed");
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { error?: { code?: number } } | null;
+      if (token && [102, 190].includes(body?.error?.code ?? 0)) throw new MetaAccessExpired();
+      throw new Error("Meta request failed");
+    }
     return response.json();
   }
 
   type AccountParams = { accountId: string };
   type PostParams = AccountParams & { mediaId: string };
 
-  async function getSessionAccounts(request: FastifyRequest) {
+  const sessionKey = (sessionId: string) => emailLogin ? `email:${sessionId}:${emailLogin.accountId}:${emailLogin.address}` : sessionId;
+
+  async function readSession(request: FastifyRequest) {
     const sessionId = readCookie(request, sessionCookie);
-    const accounts = sessionId ? await sessions.read(sessionId) : null;
+    return sessionId ? sessions.read(sessionKey(sessionId)) : null;
+  }
+
+  async function getSessionAccounts(request: FastifyRequest) {
+    const accounts = await readSession(request);
+    if (emailLogin && accounts) {
+      const connection = await sessions.readConnection(emailLogin.accountId);
+      return connection ? [connection] : [];
+    }
     return accounts?.filter(({ id }) => allowedAccountIds.has(id)) ?? null;
   }
 
@@ -81,17 +102,47 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
     });
     routes.setErrorHandler((error, _request, reply) => {
       if (error && typeof error === "object" && "validation" in error) return reply.code(400).send({ message: "La configuración contiene campos no válidos." });
+      if (error instanceof MetaAccessExpired) return reply.code(409).send({ message: "Vuelve a conectar Instagram." });
       reply.code(502).send({ message: "No se pudo completar la conexión con Meta." });
     });
 
+    routes.get("/login-method", async () => ({ email: Boolean(emailLogin) }));
+
+    routes.post<{ Body: { email?: string } }>("/email-link", { bodyLimit: 1024 }, async (request, reply) => {
+      if (!emailLogin) return reply.code(404).send();
+      if (request.headers.origin !== publicOrigin) return reply.code(403).send();
+      const address = request.body?.email;
+      if (typeof address === "string" && address.trim().toLowerCase() === emailLogin.address) {
+        const token = randomBytes(32).toString("hex");
+        if (await sessions.issueEmailLink(emailLogin.accountId, `${emailLogin.address}:${token}`)) {
+          await emailLogin.sendLink(`${publicOrigin}/#acceso=${token}`);
+        }
+      }
+      return reply.code(202).send();
+    });
+
+    routes.post<{ Body: { token?: string } }>("/email-session", { bodyLimit: 1024 }, async (request, reply) => {
+      if (!emailLogin) return reply.code(404).send();
+      if (request.headers.origin !== publicOrigin) return reply.code(403).send();
+      const token = request.body?.token;
+      if (typeof token !== "string" || !/^[a-f0-9]{64}$/.test(token) ||
+          !await sessions.consumeEmailLink(emailLogin.accountId, `${emailLogin.address}:${token}`)) return reply.code(401).send();
+      const sessionId = randomBytes(32).toString("hex");
+      const previousSession = readCookie(request, sessionCookie);
+      if (previousSession) await sessions.delete(sessionKey(previousSession));
+      await sessions.save(sessionKey(sessionId), [], SESSION_SECONDS);
+      return reply.header("Set-Cookie", cookie(sessionCookie, sessionId, SESSION_SECONDS)).code(204).send();
+    });
+
     routes.get("/login", async (request, reply) => {
-      const accounts = await getSessionAccounts(request);
-      if (accounts?.length) return reply.redirect("/");
+      const accounts = await readSession(request);
+      if (emailLogin ? !accounts : accounts?.length) return reply.redirect("/");
       const state = randomBytes(32).toString("hex");
       const authorizationUrl = new URL("https://www.facebook.com/dialog/oauth");
       authorizationUrl.search = new URLSearchParams({
         client_id: appId, redirect_uri: redirectUri, state, response_type: "code",
         config_id: loginConfigurationId, override_default_response_type: "true",
+        ...(emailLogin ? { prompt: "login" } : {}),
       }).toString();
       return reply.header("Set-Cookie", cookie(stateCookie, state, 600)).redirect(authorizationUrl.toString());
     });
@@ -101,12 +152,14 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
       reply.header("Set-Cookie", clearState);
       const { state, code } = request.query;
       if (!code || !state || state !== readCookie(request, stateCookie)) return reply.redirect("/?meta=failed");
+      if (emailLogin && !await readSession(request)) return reply.redirect("/");
       try {
         const { access_token: accessToken, expires_in: expiresIn } = await graph<{ access_token: string; expires_in?: number }>("oauth/access_token", {
           client_id: appId, client_secret: appSecret, redirect_uri: redirectUri, code,
         });
         if (!accessToken) return reply.redirect("/?meta=failed");
-        const verifiedAccounts = await Promise.allSettled([...allowedAccountIds].map(async (id): Promise<MetaAccount> => {
+        const requestedAccountIds = emailLogin ? [emailLogin.accountId] : [...allowedAccountIds];
+        const verifiedAccounts = await Promise.allSettled(requestedAccountIds.map(async (id): Promise<MetaAccount> => {
           const account = await graph<{ id: string; username: string; media?: GraphPage<{ id: string }> }>(encodeURIComponent(id), {
             fields: "id,username,media.limit(1){id}",
           }, accessToken);
@@ -120,9 +173,9 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
 
         const sessionId = randomBytes(32).toString("hex");
         const previousSession = readCookie(request, sessionCookie);
-        if (previousSession) await sessions.delete(previousSession);
-        const seconds = Math.min(SESSION_SECONDS, expiresIn && expiresIn > 0 ? expiresIn : SESSION_SECONDS);
-        await sessions.save(sessionId, accounts, seconds, expiresIn);
+        const seconds = emailLogin ? SESSION_SECONDS : Math.min(SESSION_SECONDS, expiresIn && expiresIn > 0 ? expiresIn : SESSION_SECONDS);
+        await sessions.save(sessionKey(sessionId), accounts, seconds, expiresIn);
+        if (previousSession) await sessions.delete(sessionKey(previousSession));
         return reply.header("Set-Cookie", [clearState, cookie(sessionCookie, sessionId, seconds)]).redirect("/");
       } catch {
         return reply.redirect("/?meta=failed");
@@ -130,8 +183,16 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
     });
 
     routes.get("/session", async (request, reply) => {
-      const accounts = await getSessionAccounts(request);
+      let accounts = await getSessionAccounts(request);
       if (!accounts) return reply.code(401).send();
+      if (emailLogin && accounts[0]) {
+        try {
+          await graph(accounts[0].id, { fields: "id" }, accounts[0].accessToken);
+        } catch (error) {
+          if (!(error instanceof MetaAccessExpired)) throw error;
+          accounts = [];
+        }
+      }
       return { accounts: accounts.map(({ id, username }) => ({ id, username })) };
     });
 
@@ -184,7 +245,7 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
     routes.post("/logout", async (request, reply) => {
       if (request.headers.origin !== publicOrigin) return reply.code(403).send();
       const sessionId = readCookie(request, sessionCookie);
-      if (sessionId) await sessions.delete(sessionId);
+      if (sessionId) await sessions.delete(sessionKey(sessionId));
       return reply.header("Set-Cookie", cookie(sessionCookie, "", 0)).code(204).send();
     });
   }, { prefix: "/api/meta" });

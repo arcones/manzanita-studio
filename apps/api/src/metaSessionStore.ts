@@ -52,7 +52,41 @@ export function createMetaSessionStore(accountId: string, databaseId: string, ap
     return createHash("sha256").update(sessionId).digest("hex");
   }
 
+  function decrypt(value: string, context: string) {
+    const bytes = Buffer.from(value, "base64");
+    const decipher = createDecipheriv("aes-256-gcm", encryptionKey, bytes.subarray(0, 12));
+    decipher.setAAD(Buffer.from(context));
+    decipher.setAuthTag(bytes.subarray(12, 28));
+    return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
+  }
+
   return {
+    async issueEmailLink(accountId: string, token: string) {
+      const now = Math.floor(Date.now() / 1000);
+      const [result] = await query({
+        sql: `INSERT INTO email_login_links (account_id, token_hash, issued_at, expires_at) VALUES (?, ?, ?, ?)
+              ON CONFLICT (account_id) DO UPDATE SET token_hash = excluded.token_hash,
+                issued_at = excluded.issued_at, expires_at = excluded.expires_at
+              WHERE email_login_links.issued_at <= ? RETURNING account_id`,
+        params: [accountId, sessionHash(token), String(now), String(now + 600), String(now - 60)],
+      });
+      return result?.results.length === 1;
+    },
+    async consumeEmailLink(accountId: string, token: string) {
+      const [result] = await query({
+        sql: "UPDATE email_login_links SET expires_at = 0 WHERE account_id = ? AND token_hash = ? AND expires_at > ? RETURNING account_id",
+        params: [accountId, sessionHash(token), String(Math.floor(Date.now() / 1000))],
+      });
+      return result?.results.length === 1;
+    },
+    async readConnection(accountId: string): Promise<MetaAccount | null> {
+      const [result] = await query({
+        sql: "SELECT encrypted_account FROM instagram_connections WHERE account_id = ? AND (token_expires_at IS NULL OR token_expires_at > ?)",
+        params: [accountId, String(Math.floor(Date.now() / 1000))],
+      });
+      const value = result?.results[0]?.encrypted_account;
+      return typeof value === "string" ? decrypt(value, `connection:${accountId}`) : null;
+    },
     async save(sessionId: string, accounts: MetaAccount[], seconds: number, tokenExpiresIn?: number) {
       const hash = sessionHash(sessionId);
       const now = Math.floor(Date.now() / 1000);
@@ -83,11 +117,7 @@ export function createMetaSessionStore(accountId: string, databaseId: string, ap
       });
       const value = result?.results[0]?.encrypted_accounts;
       if (typeof value !== "string") return null;
-      const bytes = Buffer.from(value, "base64");
-      const decipher = createDecipheriv("aes-256-gcm", encryptionKey, bytes.subarray(0, 12));
-      decipher.setAAD(Buffer.from(`session:${hash}`));
-      decipher.setAuthTag(bytes.subarray(12, 28));
-      return JSON.parse(Buffer.concat([decipher.update(bytes.subarray(28)), decipher.final()]).toString("utf8"));
+      return decrypt(value, `session:${hash}`);
     },
     async readAutomations(accountId: string, mediaIds: string[]): Promise<Map<string, Automation>> {
       if (!mediaIds.length) return new Map();
