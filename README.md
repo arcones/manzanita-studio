@@ -11,4 +11,4 @@ Enable Netlify Identity with invite-only registration and email confirmation. Se
 
 For production, set `META_API_ORIGIN` to the HTTPS API origin in the Netlify build environment. Set the Instagram token in the backend service's private environment. Rotate it there when it expires or is revoked.
 
-Set `INSTAGRAM_PRIVATE_REPLIES_ENABLED=true` on the API server to allow owner-confirmed private replies to Instagram comments. The token must have Instagram messaging access. The dashboard requires confirmation for each DM.
+Set `INSTAGRAM_PRIVATE_REPLIES_ENABLED=true` on the API server to allow owner-confirmed private replies through the API. The token must have Instagram messaging access.

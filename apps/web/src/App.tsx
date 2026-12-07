@@ -194,8 +194,6 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
                     totalComments={selectedPost.commentCount}
                     partial={selectedCommentPreview?.data?.partial}
                     isDemo={!accountId}
-                    accountId={accountId}
-                    privateReplies={selectedCommentPreview?.data?.privateReplies}
                   />
                 )}
               </>
