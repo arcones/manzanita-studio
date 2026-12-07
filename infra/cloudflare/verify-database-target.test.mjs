@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { verifyDatabaseTarget } from "./verify-database-target.mjs";
 
 const target = {

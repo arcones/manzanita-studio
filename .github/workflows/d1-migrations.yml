@@ -25,7 +25,6 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - run: node --test infra/cloudflare/verify-database-target.test.mjs
 
   migrate:
     if: github.ref == 'refs/heads/main'
