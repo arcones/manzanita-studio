@@ -30,6 +30,34 @@ export function createInstagramAutomationStore(accountId: string, databaseId: st
   }
 
   return {
+    async hasResourceDelivery(deliveryKey: string) {
+      const [result] = await query({
+        sql: "SELECT 1 FROM instagram_resource_deliveries WHERE delivery_key = ?",
+        params: [deliveryKey],
+      });
+      return Boolean(result?.results.length);
+    },
+    async reserveResourceDelivery(deliveryKey: string) {
+      const [result] = await query({
+        sql: `INSERT INTO instagram_resource_deliveries (delivery_key) VALUES (?)
+              ON CONFLICT DO NOTHING RETURNING delivery_key`,
+        params: [deliveryKey],
+      });
+      return Boolean(result?.results.length);
+    },
+    async markResourceDelivered(deliveryKey: string) {
+      await query({
+        sql: `INSERT INTO instagram_resource_deliveries (delivery_key, sent) VALUES (?, 1)
+              ON CONFLICT (delivery_key) DO UPDATE SET sent = 1`,
+        params: [deliveryKey],
+      });
+    },
+    async releaseResourceDelivery(deliveryKey: string) {
+      await query({
+        sql: "DELETE FROM instagram_resource_deliveries WHERE delivery_key = ? AND sent = 0",
+        params: [deliveryKey],
+      });
+    },
     async readPrivateReplies(accountId: string, commentIds: string[]) {
       if (!commentIds.length) return {};
       const [result] = await query({

@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { choosePublicReply, formatAutomationDm, isPrivateReplyWindowOpen, matchesKeyword, parseInstagramTimestamp, type Automation } from "@manzanita/shared";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
 import { InstagramCredentialUnavailable, InstagramRequestRejected, type createInstagramGraph, type GraphPage } from "./instagramGraph.js";
 import { createInstagramPrivateReplySender } from "./instagramPrivateReply.js";
+import { hasResourceInInstagramHistory, normalizeResourceLink } from "./instagramResourceHistory.js";
 
 const SCAN_INTERVAL_MS = 60_000;
 
@@ -68,9 +70,29 @@ export async function scanInstagramAutomations(
     const username = comment.from?.username ?? "";
     if (!dmSent) {
       if (!isPrivateReplyWindowOpen(comment.timestamp ?? "", new Date())) continue;
+      const recipientId = comment.from?.id;
+      const resource = normalizeResourceLink(automation.resourceLink);
+      if (!recipientId || !/^\d+$/.test(recipientId) || !resource) continue;
       const message = formatAutomationDm(automation, username);
       if (Buffer.byteLength(message) > 1000) continue;
+      const deliveryKey = createHash("sha256").update(JSON.stringify([accountId, recipientId, resource])).digest("hex");
+      if (await store.hasResourceDelivery(deliveryKey)) continue;
+      let existingResource: boolean;
+      try {
+        existingResource = await hasResourceInInstagramHistory(graph, accountId, recipientId, resource);
+      } catch {
+        console.error("Instagram resource history check failed");
+        continue;
+      }
+      if (existingResource) {
+        await store.markResourceDelivered(deliveryKey);
+        continue;
+      }
+      if (shouldStop()) return;
+      if (!isPrivateReplyWindowOpen(comment.timestamp ?? "", new Date()) || !await store.reserveResourceDelivery(deliveryKey)) continue;
       const status = await send(comment.id, message, automation);
+      if (status === "sent") await store.markResourceDelivered(deliveryKey);
+      if (status === "skipped" || status === "rejected") await store.releaseResourceDelivery(deliveryKey);
       if (status === "rejected") {
         console.error("Instagram rejected an automated private reply");
         return;
