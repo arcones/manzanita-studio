@@ -28,20 +28,16 @@ export function CommentPreviewTable({ automation, comments, totalComments = comm
             <th>Usuario</th>
             <th>Comentario</th>
             <th>Resultado</th>
-            <th>Respuesta pública</th>
-            <th>Primer DM</th>
           </tr>
         </thead>
         <tbody>
-          {visiblePreviews.map(({ comment, matches, publicReply, firstDm }) => (
+          {visiblePreviews.map(({ comment, matches }) => (
             <tr key={comment.id} className={matches ? "matched" : undefined}>
               <td data-label="Usuario">{comment.username ? `@${comment.username}` : "—"}</td>
               <td data-label="Comentario">{comment.text}</td>
               <td data-label="Resultado">
-                {matches ? <span className="badge match">✅ coincide</span> : <span className="badge ignored">ignorado</span>}
+                {matches ? <span className="badge match">Coincide</span> : <span className="badge ignored">No coincide</span>}
               </td>
-              <td data-label="Respuesta pública">{publicReply ?? ""}</td>
-              <td data-label="Primer DM">{firstDm ?? ""}</td>
             </tr>
           ))}
         </tbody>
