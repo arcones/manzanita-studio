@@ -23,7 +23,6 @@ interface GraphPage<Item> {
 
 interface InstagramProfile {
   id?: string;
-  user_id?: string;
   username?: string;
 }
 
@@ -32,7 +31,7 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
 
   async function graph<Result>(path: string, query: Record<string, string>): Promise<Result> {
     if (!accessToken) throw new InstagramCredentialUnavailable();
-    const url = new URL(`https://graph.instagram.com/${graphVersion}/${path}`);
+    const url = new URL(`https://graph.facebook.com/${graphVersion}/${path}`);
     url.search = new URLSearchParams(query).toString();
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
@@ -51,21 +50,17 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
   type PostParams = AccountParams & { mediaId: string };
 
   async function readProfile() {
-    const profile = await graph<InstagramProfile>("me", { fields: "id,user_id,username" });
-    const instagramUserId = profile.user_id ?? profile.id;
-    if (!instagramUserId || !/^\d+$/.test(instagramUserId) ||
-        ![profile.id, profile.user_id].includes(accountId) || !profile.username) {
+    const profile = await graph<InstagramProfile>(accountId, { fields: "id,username" });
+    if (profile.id !== accountId || !profile.username) {
       throw new InstagramCredentialUnavailable();
     }
-    return { ...profile, instagramUserId };
+    return profile;
   }
 
   async function ownsPost(mediaId: string) {
     if (!/^\d+$/.test(mediaId)) return false;
-    const profile = await readProfile();
     const media = await graph<{ owner?: { id?: string } }>(mediaId, { fields: "owner" });
-    const owner = media.owner?.id;
-    return Boolean(owner && (owner === profile.id || owner === profile.user_id));
+    return media.owner?.id === accountId;
   }
 
   server.register(async (routes) => {
@@ -103,11 +98,10 @@ export function registerInstagramRoutes(server: FastifyInstance, configuration: 
       { schema: { querystring: { type: "object", properties: { after: { type: "string", maxLength: 2048 } } } } },
       async (request, reply) => {
         if (request.params.accountId !== accountId) return reply.code(404).send();
-        const { instagramUserId } = await readProfile();
         const { after } = request.query;
         const page = await graph<GraphPage<{
           id: string; caption?: string; timestamp: string; permalink?: string; like_count?: number; comments_count?: number;
-        }>>(`${instagramUserId}/media`, {
+        }>>(`${accountId}/media`, {
           fields: "id,caption,timestamp,permalink,like_count,comments_count",
           limit: "25",
           ...(after ? { after } : {}),

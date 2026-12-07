@@ -7,5 +7,5 @@
 ## Sign-in
 
 - Netlify Identity provides email and password sign-in for the creator. The API verifies the session and grants access only to the configured Identity user ID.
-- The backend reads the creator's access token from its private environment, verifies the account against `graph.instagram.com`, and opens the panel directly after sign-in.
+- The backend reads the creator's Unified Login token from its private environment and verifies access to the configured Instagram account via `graph.facebook.com`.
 - For local testing, open the email callback on the ngrok origin if the published frontend cannot handle it yet.
