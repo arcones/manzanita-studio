@@ -84,12 +84,14 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
       reply.code(502).send({ message: "No se pudo completar la conexión con Meta." });
     });
 
-    routes.get("/login", async (_request, reply) => {
+    routes.get("/login", async (request, reply) => {
+      const accounts = await getSessionAccounts(request);
+      if (accounts?.length) return reply.redirect("/");
       const state = randomBytes(32).toString("hex");
       const authorizationUrl = new URL("https://www.facebook.com/dialog/oauth");
       authorizationUrl.search = new URLSearchParams({
         client_id: appId, redirect_uri: redirectUri, state, response_type: "code",
-        config_id: loginConfigurationId, override_default_response_type: "true", prompt: "login",
+        config_id: loginConfigurationId, override_default_response_type: "true",
       }).toString();
       return reply.header("Set-Cookie", cookie(stateCookie, state, 600)).redirect(authorizationUrl.toString());
     });

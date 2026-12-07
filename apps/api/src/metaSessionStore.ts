@@ -17,7 +17,7 @@ interface DatabaseResult {
   results: Record<string, unknown>[];
 }
 
-export const SESSION_SECONDS = 8 * 60 * 60;
+export const SESSION_SECONDS = 30 * 24 * 60 * 60;
 
 export function createMetaSessionStore(accountId: string, databaseId: string, apiToken: string, encryptionKey: Buffer) {
   if (encryptionKey.length !== 32) throw new Error("Meta storage requires a 32-byte encryption key");

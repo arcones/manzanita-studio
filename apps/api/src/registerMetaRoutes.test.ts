@@ -64,6 +64,7 @@ describe("Meta creator login", () => {
       expect(loginUrl.searchParams.get("config_id")).toBe("456");
       expect(loginUrl.searchParams.get("override_default_response_type")).toBe("true");
       expect(loginUrl.searchParams.has("scope")).toBe(false);
+      expect(loginUrl.searchParams.has("prompt")).toBe(false);
       const state = loginUrl.searchParams.get("state");
       expect(cookies[0]).toMatchObject({ value: state, httpOnly: true, secure: true });
       const callbackUrl = `/api/meta/callback?code=mock-code&state=${state}`;
@@ -75,7 +76,7 @@ describe("Meta creator login", () => {
       expect(callback.headers.location).toBe("/");
       expect(fetchMock.mock.calls.filter(([url]) => new URL(url).pathname.endsWith("/oauth/access_token"))).toHaveLength(1);
       const sessionCookie = callback.cookies.find(({ name }) => name === "__Host-manzanita_meta_session");
-      expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true });
+      expect(sessionCookie).toMatchObject({ httpOnly: true, secure: true, maxAge: 30 * 24 * 60 * 60 });
       const connections = database.prepare("SELECT * FROM instagram_connections").all();
       expect(connections).toMatchObject([{ account_id: "101", token_expires_at: null }]);
       const sessions = database.prepare("SELECT * FROM meta_sessions").all();
@@ -84,6 +85,9 @@ describe("Meta creator login", () => {
       expect(JSON.stringify(sessions)).not.toContain(sessionCookie!.value);
 
       const sessionCookies = { "__Host-manzanita_meta_session": sessionCookie!.value };
+      const returningLogin = await server.inject({ url: "/api/meta/login", cookies: sessionCookies });
+      expect(returningLogin.headers.location).toBe("/");
+      expect(returningLogin.cookies).toEqual([]);
       const session = await server.inject({ url: "/api/meta/session", cookies: sessionCookies });
       expect(session.json()).toEqual({ accounts: [{ id: "101", username: "example_creator" }] });
       expect(session.headers["cache-control"]).toBe("no-store");
