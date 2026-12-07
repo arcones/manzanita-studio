@@ -1,6 +1,12 @@
 terraform {
   required_version = ">= 1.5, < 2.0"
 
+  cloud {
+    workspaces {
+      name = "manzanita-studio"
+    }
+  }
+
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"

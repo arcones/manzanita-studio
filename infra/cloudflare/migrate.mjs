@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyDatabaseTarget } from "./verify-database-target.mjs";
 
 function requiredEnvironment(name) {
   const value = process.env[name]?.trim();
@@ -17,42 +18,20 @@ const token = requiredEnvironment("CLOUDFLARE_D1_API_TOKEN");
 const environment = {
   ...process.env,
   CLOUDFLARE_API_TOKEN: token,
-  TF_INPUT: "0",
 };
 
-function run(command, args, capture = false) {
+function run(command, args) {
   const result = spawnSync(command, args, {
     env: environment,
     encoding: "utf8",
-    stdio: capture ? ["ignore", "pipe", "inherit"] : "inherit",
+    stdio: "inherit",
   });
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(`${command} exited with status ${result.status}`);
-  return result.stdout;
 }
 
-const terraformDirectory = fileURLToPath(new URL(".", import.meta.url));
 const migrationsDirectory = fileURLToPath(new URL("../../apps/api/migrations/", import.meta.url));
 const temporaryDirectory = mkdtempSync(join(tmpdir(), "manzanita-d1-"));
-
-function verifyDatabaseState() {
-  const resourceAddress = "cloudflare_d1_database.manzanita_studio";
-  const terraform = (args, capture) => run("terraform", [`-chdir=${terraformDirectory}`, ...args], capture);
-  terraform(["init"]);
-  if (!existsSync(join(terraformDirectory, "terraform.tfstate"))) {
-    throw new Error("Missing versioned Terraform state for D1.");
-  }
-  const state = JSON.parse(terraform(["show", "-json"], true));
-  const database = state.values?.root_module?.resources?.find(
-    ({ address }) => address === resourceAddress,
-  );
-  if (database?.values?.id !== databaseId || database.values?.account_id !== accountId) {
-    throw new Error("The Terraform state does not reference the requested D1 database.");
-  }
-  if (database.values.name !== databaseName) {
-    throw new Error("CLOUDFLARE_D1_DATABASE_NAME does not match the D1 database in Terraform state.");
-  }
-}
 
 function applyMigrations() {
   const wranglerConfigPath = join(temporaryDirectory, "wrangler.json");
@@ -71,7 +50,7 @@ function applyMigrations() {
 }
 
 try {
-  verifyDatabaseState();
+  await verifyDatabaseTarget({ accountId, databaseId, databaseName, token });
   applyMigrations();
 } finally {
   rmSync(temporaryDirectory, { recursive: true, force: true });
