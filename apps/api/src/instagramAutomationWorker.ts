@@ -1,4 +1,4 @@
-import { isPrivateReplyWindowOpen, matchesKeyword, NAME_PLACEHOLDER, parseInstagramTimestamp, personalizeMessage, type Automation } from "@manzanita/shared";
+import { formatAutomationDm, isPrivateReplyWindowOpen, matchesKeyword, parseInstagramTimestamp, type Automation } from "@manzanita/shared";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
 import type { createInstagramGraph, GraphPage } from "./instagramGraph.js";
 import { createInstagramPrivateReplySender } from "./instagramPrivateReply.js";
@@ -10,12 +10,6 @@ interface InstagramComment {
   text?: string;
   timestamp?: string;
   from?: { username?: string; id?: string };
-}
-
-export function formatAutomationDm(automation: Pick<Automation, "firstDmText" | "resourceLink">, username: string) {
-  const message = username ? personalizeMessage(automation.firstDmText, username) :
-    automation.firstDmText.replaceAll(`@${NAME_PLACEHOLDER}`, "").replaceAll(NAME_PLACEHOLDER, "");
-  return `${message.trim()}\n\n${automation.resourceLink.trim()}`;
 }
 
 export async function scanInstagramAutomations(

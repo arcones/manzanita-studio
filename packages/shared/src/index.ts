@@ -2,7 +2,7 @@ export { matchesKeyword, type KeywordMatcherSettings } from "./keywordMatcher.js
 export { levenshteinDistance } from "./levenshteinDistance.js";
 export { normalizeText } from "./normalizeText.js";
 export { createDefaultAutomation, DEFAULT_PUBLIC_REPLY_VARIANTS, type Automation } from "./automation.js";
-export { NAME_PLACEHOLDER, personalizeMessage } from "./personalization.js";
+export { formatAutomationDm, NAME_PLACEHOLDER, personalizeMessage } from "./personalization.js";
 export { choosePublicReply, previewComments, type CommentPreview, type SampleComment } from "./commentPreview.js";
 export {
   isPrivateReplyWindowOpen,

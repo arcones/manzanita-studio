@@ -1,4 +1,4 @@
-import { NAME_PLACEHOLDER, type Automation } from "@manzanita/shared";
+import { formatAutomationDm, NAME_PLACEHOLDER, type Automation } from "@manzanita/shared";
 import { useLinkCheck, type LinkCheckState } from "./useLinkCheck.js";
 
 interface AutomationFormProps {
@@ -26,6 +26,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
   const canActivate = savedAutomationIsActive || linkState.kind === "accessible";
+  const dmPreview = liveWorkspace ? formatAutomationDm(automation, "usuario_ejemplo").trim() : "";
   const update = <Key extends keyof Automation>(key: Key, value: Automation[Key]) => onChange({ ...automation, [key]: value });
   const resourceLinkField = (
     <label>
@@ -55,8 +56,7 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
 
       <fieldset disabled={savedAutomationIsActive || isSaving}>
         <legend>{liveWorkspace ? "💌 Mensaje privado con el recurso" : "💌 Primer mensaje privado, con botón"}</legend>
-        <p className="muted">{liveWorkspace ? "El texto y el enlace se envían juntos en un único DM." :
-          "Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos."}</p>
+        {!liveWorkspace && <p className="muted">Se envía por DM cuando alguien comenta la palabra clave. Mensaje y botón van juntos.</p>}
         <label>
           Mensaje
           <textarea value={automation.firstDmText} onChange={(event) => update("firstDmText", event.target.value)} />
@@ -67,6 +67,12 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
           <input value={automation.firstDmButtonLabel} onChange={(event) => update("firstDmButtonLabel", event.target.value)} />
         </label>}
         {liveWorkspace && resourceLinkField}
+        {dmPreview && (
+          <figure className="dm-preview">
+            <figcaption>Vista previa del DM</figcaption>
+            <p>{dmPreview}</p>
+          </figure>
+        )}
       </fieldset>
 
       {!liveWorkspace && <fieldset disabled={savedAutomationIsActive || isSaving}>

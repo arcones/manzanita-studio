@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
-import { createDefaultAutomation, isPrivateReplyWindowOpen, parseInstagramTimestamp, type Automation, type SampleComment } from "@manzanita/shared";
+import { createDefaultAutomation, formatAutomationDm, isPrivateReplyWindowOpen, parseInstagramTimestamp, type Automation, type SampleComment } from "@manzanita/shared";
 import { createInstagramGraph, InstagramCredentialUnavailable, type GraphPage } from "./instagramGraph.js";
 import { createInstagramPrivateReplySender } from "./instagramPrivateReply.js";
-import { formatAutomationDm, startInstagramAutomationWorker } from "./instagramAutomationWorker.js";
+import { startInstagramAutomationWorker } from "./instagramAutomationWorker.js";
 import { automationBodySchema } from "./instagramAutomationSchema.js";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
 import type { createNetlifyIdentity } from "./netlifyIdentity.js";
