@@ -43,7 +43,7 @@ export async function fetchInstagramPosts(accountId: string, after?: string, sig
   const result = await requestMeta<{ posts: InstagramPost[]; nextCursor?: string }>(
     `accounts/${encodeURIComponent(accountId)}/posts${query}`, { signal },
   );
-  if (!result) throw new Error("La sesión de Meta ha caducado. Vuelve a iniciar sesión.");
+  if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
   const posts: PostWithAutomation[] = result.posts.map((post) => ({
     mediaId: post.id,
     caption: post.caption || "Publicación sin texto",
@@ -63,7 +63,7 @@ function instagramPostPath(accountId: string, mediaId: string) {
 
 export async function fetchInstagramComments(accountId: string, mediaId: string, signal: AbortSignal) {
   const result = await requestMeta<InstagramCommentPreview>(`${instagramPostPath(accountId, mediaId)}/comments`, { signal });
-  if (!result) throw new Error("La sesión de Meta ha caducado. Vuelve a iniciar sesión.");
+  if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
   return result;
 }
 
@@ -73,7 +73,7 @@ export async function saveInstagramAutomation(accountId: string, automation: Aut
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(automation),
   });
-  if (!result) throw new Error("La sesión de Meta ha caducado. Vuelve a iniciar sesión.");
+  if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
   return result;
 }
 

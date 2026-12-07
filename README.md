@@ -1,8 +1,12 @@
 # manzanita-studio
 
-Manzanita Studio helps Instagram creators turn keyword comments into public replies and private messages.
-Creators can deliver resources when a commenter taps a button and track delivery for each comment.
+Manzanita Studio is a private workspace for one Instagram creator to review comments and configure keyword automations in test mode.
 
-Enable Identity on the Netlify site and leave email confirmation enabled. Set `NETLIFY_IDENTITY_ORIGIN` to that site's HTTPS origin on the Meta API server and in the ignored environment file for local Vite development. Set `META_PUBLIC_ORIGIN` to the origin users visit. For production, keep `META_API_ORIGIN` pointed at the HTTPS API in the Netlify build environment.
+Enable Netlify Identity with invite-only registration and email confirmation. Set the following on the API server or in the ignored `.env.local` file for local development.
 
-To adopt an existing Instagram connection without repeating Meta OAuth, set `STUDIO_LEGACY_IDENTITY_USER_ID` to the intended user's ID from Netlify Identity and `STUDIO_LEGACY_IG_ID` to the corresponding existing connection ID. The API associates the previously unowned row on that user's first verified session. Optionally keep `META_ALLOWED_IG_IDS` for a pilot.
+- `APP_MODE=meta` starts the private workspace.
+- `NETLIFY_IDENTITY_ORIGIN` is the Netlify site's HTTPS origin, `STUDIO_OWNER_ID` is the creator's confirmed Identity user ID, and `META_PUBLIC_ORIGIN` is the origin users visit.
+- `INSTAGRAM_ACCESS_TOKEN` is a server-only Instagram API token. Set `INSTAGRAM_ACCOUNT_ID` to the creator's Instagram account ID and `META_GRAPH_VERSION` to the Graph API version used by that token. Keep the existing account ID if it matches the token profile so that saved drafts remain accessible.
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, and `CLOUDFLARE_D1_API_TOKEN` configure D1. Apply the migrations before saving drafts.
+
+For production, set `META_API_ORIGIN` to the HTTPS API origin in the Netlify build environment. Set the Instagram token in the backend service's private environment. Rotate it there when it expires or is revoked.

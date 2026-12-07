@@ -2,7 +2,7 @@ import { createNetlifyIdentity } from "./netlifyIdentity.js";
 import { AutomationStore } from "./automationStore.js";
 import { buildServer } from "./buildServer.js";
 import { SimulatedActivityStore } from "./simulatedActivityStore.js";
-import { createMetaSessionStore } from "./metaSessionStore.js";
+import { createInstagramAutomationStore } from "./instagramAutomationStore.js";
 import type { MetaConfiguration } from "./registerMetaRoutes.js";
 
 function requiredEnvironment(name: string): string {
@@ -14,37 +14,25 @@ function requiredEnvironment(name: string): string {
 function loadMetaConfiguration(): MetaConfiguration {
   const origin = new URL(requiredEnvironment("META_PUBLIC_ORIGIN"));
   const graphVersion = requiredEnvironment("META_GRAPH_VERSION");
-  const loginConfigurationId = requiredEnvironment("META_LOGIN_CONFIG_ID");
-  const allowedAccountIds = new Set((process.env.META_ALLOWED_IG_IDS ?? "").split(",").map((id) => id.trim()).filter(Boolean));
+  const accountId = requiredEnvironment("INSTAGRAM_ACCOUNT_ID");
+  const ownerId = requiredEnvironment("STUDIO_OWNER_ID");
   const localHttp = origin.protocol === "http:" && ["localhost", "127.0.0.1"].includes(origin.hostname);
-  if ((!localHttp && origin.protocol !== "https:") || !/^v\d+\.\d+$/.test(graphVersion) || !/^\d+$/.test(loginConfigurationId) ||
-      [...allowedAccountIds].some((id) => !/^\d+$/.test(id))) {
-    throw new Error("Invalid Meta origin, Graph API version, login configuration or Instagram allowlist");
-  }
-  const identityOrigin = process.env.NETLIFY_IDENTITY_ORIGIN?.trim();
-  const identityUserId = process.env.STUDIO_LEGACY_IDENTITY_USER_ID?.trim();
-  const legacyAccountId = process.env.STUDIO_LEGACY_IG_ID?.trim();
-  if ((!identityOrigin && !allowedAccountIds.size) ||
-      ((identityUserId || legacyAccountId) && (!identityOrigin || !identityUserId || !legacyAccountId ||
-        !/^\d+$/.test(legacyAccountId) || (allowedAccountIds.size > 0 && !allowedAccountIds.has(legacyAccountId))))) {
-    throw new Error("Invalid Netlify Identity or legacy account configuration");
+  if ((!localHttp && origin.protocol !== "https:") || origin.username || origin.password ||
+      origin.pathname !== "/" || origin.search || origin.hash ||
+      !/^v\d+\.\d+$/.test(graphVersion) || !/^\d+$/.test(accountId)) {
+    throw new Error("Invalid public origin, Graph API version or Instagram account ID");
   }
   return {
-    appId: requiredEnvironment("META_APP_ID"),
-    loginConfigurationId,
-    appSecret: requiredEnvironment("META_APP_SECRET"),
+    accountId,
+    accessToken: process.env.INSTAGRAM_ACCESS_TOKEN?.trim(),
     graphVersion,
     publicOrigin: origin.origin,
-    allowedAccountIds,
-    identity: identityOrigin ? {
-      readUser: createNetlifyIdentity(identityOrigin),
-      legacyConnection: identityUserId && legacyAccountId ? { identityUserId, accountId: legacyAccountId } : undefined,
-    } : undefined,
-    sessions: createMetaSessionStore(
+    ownerId,
+    readIdentityUser: createNetlifyIdentity(requiredEnvironment("NETLIFY_IDENTITY_ORIGIN")),
+    automations: createInstagramAutomationStore(
       requiredEnvironment("CLOUDFLARE_ACCOUNT_ID"),
       requiredEnvironment("CLOUDFLARE_D1_DATABASE_ID"),
       requiredEnvironment("CLOUDFLARE_D1_API_TOKEN"),
-      Buffer.from(requiredEnvironment("META_SESSION_ENCRYPTION_KEY"), "base64"),
     ),
   };
 }

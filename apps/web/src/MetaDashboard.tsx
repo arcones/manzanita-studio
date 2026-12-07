@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getUser, handleAuthCallback, logout as logoutIdentity } from "@netlify/identity";
-import { IdentityForm } from "./IdentityForm.js";
 import { App } from "./App.js";
+import { IdentityForm } from "./IdentityForm.js";
 import { requestMeta } from "./apiClient.js";
 
 interface Account {
@@ -13,43 +13,50 @@ let identityCallback: ReturnType<typeof handleAuthCallback> | undefined;
 
 export function MetaDashboard() {
   const [account, setAccount] = useState<Account | null>();
-  const [error, setError] = useState("");
-  const [identityEnabled, setIdentityEnabled] = useState<boolean>();
   const [signedIn, setSignedIn] = useState(false);
   const [recovering, setRecovering] = useState(false);
-  const [reconnect, setReconnect] = useState(false);
-  const loginResult = new URLSearchParams(location.search).get("meta");
+  const [invitationToken, setInvitationToken] = useState<string>();
+  const [error, setError] = useState("");
 
   useEffect(() => {
-    if (location.hash === "#_=_") history.replaceState(history.state, "", location.pathname + location.search);
     const controller = new AbortController();
     async function loadSession() {
-      const method = await requestMeta<{ identity: boolean }>("login-method", { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      setIdentityEnabled(method?.identity ?? false);
-      if (method?.identity) {
-        if (location.hash) identityCallback ??= handleAuthCallback();
-        if ((await identityCallback)?.type === "recovery") {
-          if (!controller.signal.aborted) {
-            setRecovering(true);
-            setAccount(null);
-          }
-          return;
-        }
-        await getUser();
+      const invite = new URLSearchParams(location.hash.slice(1)).get("invite_token");
+      if (invite) {
+        setInvitationToken(invite);
+        setAccount(null);
+        return;
       }
+      if (location.hash) identityCallback ??= handleAuthCallback();
+      if ((await identityCallback)?.type === "recovery") {
+        if (!controller.signal.aborted) {
+          setRecovering(true);
+          setAccount(null);
+        }
+        return;
+      }
+      const user = await getUser();
       if (controller.signal.aborted) return;
-      const session = await requestMeta<{ accounts: Account[]; reconnect?: boolean }>("session", { signal: controller.signal });
+      setSignedIn(Boolean(user));
+      if (!user) {
+        setAccount(null);
+        return;
+      }
+      const session = await requestMeta<{ accounts: Account[]; instagramUnavailable?: boolean }>(
+        "session", { signal: controller.signal },
+      );
       if (controller.signal.aborted) return;
       setSignedIn(Boolean(session));
-      setReconnect(Boolean(session?.reconnect));
       setAccount(session?.accounts[0] ?? null);
+      if (session?.instagramUnavailable) setError("Instagram no está disponible. Revisa el token del servidor.");
     }
 
-    void loadSession().catch(() => {
+    void loadSession().catch((error: unknown) => {
       if (!controller.signal.aborted) {
         setAccount(null);
-        setError("No se pudo comprobar la sesión.");
+        setError(error instanceof Error && error.message === "Esta cuenta no tiene acceso a Manzanita Studio."
+          ? error.message
+          : "No se pudo comprobar la sesión.");
       }
     });
     return () => controller.abort();
@@ -57,12 +64,7 @@ export function MetaDashboard() {
 
   async function logout() {
     try {
-      if (identityEnabled) {
-        await logoutIdentity();
-      } else {
-        const response = await fetch("/api/meta/logout", { method: "POST" });
-        if (!response.ok) throw new Error();
-      }
+      await logoutIdentity();
       location.replace("/");
     } catch {
       setError("No se pudo cerrar la sesión.");
@@ -88,29 +90,12 @@ export function MetaDashboard() {
         {error && <p role="alert">{error}</p>}
         {account === undefined ? (
           <p>Comprobando la sesión…</p>
+        ) : signedIn ? (
+          <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>
         ) : (
-          <>
-            {identityEnabled === false ? (
-              <p>El acceso a Manzanita Studio aún no está habilitado.</p>
-            ) : identityEnabled && !signedIn ? (
-              <IdentityForm recovering={recovering} />
-            ) : identityEnabled ? (
-              <>
-                <h2>{reconnect ? "Reconecta Instagram" : "Conecta tu cuenta de Instagram"}</h2>
-                {loginResult === "failed" && <p role="alert">No se pudo conectar con Meta.</p>}
-                {loginResult === "no-account" && <p role="alert">Meta no dio acceso a una cuenta profesional autorizada.</p>}
-                {loginResult === "already-linked" && <p role="alert">Esa cuenta de Instagram ya está vinculada a otro usuario de Manzanita.</p>}
-                <div className="account-actions">
-                  <a className="primary" href="/api/meta/login">
-                    {reconnect ? "Reconectar Instagram" : "Conectar Instagram"}
-                  </a>
-                  <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>
-                </div>
-              </>
-            ) : null}
-            <a href="/demo">Probar la demo</a>
-          </>
+          <IdentityForm recovering={recovering} invitationToken={invitationToken} />
         )}
+        <a href="/demo">Probar la demo</a>
       </section>
     </main>
   );

@@ -1,17 +1,17 @@
 import { useState, type FormEvent } from "react";
-import { login, requestPasswordRecovery, signup, updateUser } from "@netlify/identity";
+import { acceptInvite, login, requestPasswordRecovery, updateUser } from "@netlify/identity";
 
-type FormMode = "login" | "signup" | "recovery" | "reset";
+type FormMode = "login" | "invite" | "recovery" | "reset";
 
 const formLabels: Record<FormMode, string> = {
   login: "Entrar",
-  signup: "Crear cuenta",
+  invite: "Aceptar invitación",
   recovery: "Enviar enlace de recuperación",
   reset: "Guardar contraseña",
 };
 
-export function IdentityForm({ recovering }: { recovering: boolean }) {
-  const [mode, setMode] = useState<FormMode>(recovering ? "reset" : "login");
+export function IdentityForm({ recovering, invitationToken }: { recovering: boolean; invitationToken?: string }) {
+  const [mode, setMode] = useState<FormMode>(invitationToken ? "invite" : recovering ? "reset" : "login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -35,15 +35,10 @@ export function IdentityForm({ recovering }: { recovering: boolean }) {
         case "login":
           await login(email.trim(), password);
           break;
-        case "signup": {
-          const user = await signup(email.trim(), password);
-          if (!user.confirmedAt) {
-            changeMode("login");
-            setMessage("Revisa tu correo para confirmar la cuenta.");
-            return;
-          }
+        case "invite":
+          if (!invitationToken) throw new Error();
+          await acceptInvite(invitationToken, password);
           break;
-        }
         case "recovery":
           await requestPasswordRecovery(email.trim());
           changeMode("login");
@@ -67,7 +62,7 @@ export function IdentityForm({ recovering }: { recovering: boolean }) {
     <>
       <h2>{mode === "reset" ? "Elige una contraseña nueva" : formLabels[mode]}</h2>
       <form onSubmit={submit}>
-        {mode !== "reset" && (
+        {(mode === "login" || mode === "recovery") && (
           <label>
             Correo electrónico
             <input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -87,11 +82,10 @@ export function IdentityForm({ recovering }: { recovering: boolean }) {
       </form>
       {mode === "login" && (
         <div className="account-actions">
-          <button type="button" className="secondary" disabled={submitting} onClick={() => changeMode("signup")}>Crear cuenta</button>
           <button type="button" className="secondary" disabled={submitting} onClick={() => changeMode("recovery")}>Olvidé mi contraseña</button>
         </div>
       )}
-      {(mode === "signup" || mode === "recovery") && (
+      {mode === "recovery" && (
         <button type="button" className="secondary" disabled={submitting} onClick={() => changeMode("login")}>Volver a entrar</button>
       )}
     </>
