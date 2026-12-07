@@ -64,7 +64,7 @@ describe("Meta creator login", () => {
       expect(loginUrl.searchParams.get("config_id")).toBe("456");
       expect(loginUrl.searchParams.get("override_default_response_type")).toBe("true");
       expect(loginUrl.searchParams.has("scope")).toBe(false);
-      expect(loginUrl.searchParams.has("prompt")).toBe(false);
+      expect(loginUrl.searchParams.get("prompt")).toBe("login");
       const state = loginUrl.searchParams.get("state");
       expect(cookies[0]).toMatchObject({ value: state, httpOnly: true, secure: true });
       const callbackUrl = `/api/meta/callback?code=mock-code&state=${state}`;
