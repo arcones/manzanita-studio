@@ -12,8 +12,7 @@ interface Account {
 let identityCallback: ReturnType<typeof handleAuthCallback> | undefined;
 
 export function MetaDashboard() {
-  const [accounts, setAccounts] = useState<Account[]>();
-  const [accountId, setAccountId] = useState("");
+  const [account, setAccount] = useState<Account | null>();
   const [error, setError] = useState("");
   const [identityEnabled, setIdentityEnabled] = useState<boolean>();
   const [signedIn, setSignedIn] = useState(false);
@@ -33,7 +32,7 @@ export function MetaDashboard() {
         if ((await identityCallback)?.type === "recovery") {
           if (!controller.signal.aborted) {
             setRecovering(true);
-            setAccounts([]);
+            setAccount(null);
           }
           return;
         }
@@ -44,13 +43,12 @@ export function MetaDashboard() {
       if (controller.signal.aborted) return;
       setSignedIn(Boolean(session));
       setReconnect(Boolean(session?.reconnect));
-      setAccounts(session?.accounts ?? []);
-      setAccountId(session?.accounts[0]?.id ?? "");
+      setAccount(session?.accounts[0] ?? null);
     }
 
     void loadSession().catch(() => {
       if (!controller.signal.aborted) {
-        setAccounts([]);
+        setAccount(null);
         setError("No se pudo comprobar la sesión.");
       }
     });
@@ -71,17 +69,11 @@ export function MetaDashboard() {
     }
   }
 
-  const account = accounts?.find(({ id }) => id === accountId);
   if (account) {
     return (
       <App key={account.id} accountId={account.id} accountControls={
         <>
-          <label>
-            Cuenta de Instagram
-            <select value={accountId} onChange={(event) => setAccountId(event.target.value)}>
-              {accounts?.map(({ id, username }) => <option key={id} value={id}>@{username}</option>)}
-            </select>
-          </label>
+          <span>@{account.username}</span>
           <button type="button" className="secondary" onClick={() => void logout()}>Cerrar sesión</button>
           {error && <p role="alert">{error}</p>}
         </>
@@ -94,7 +86,7 @@ export function MetaDashboard() {
       <section>
         <h1>🍎 Manzanita Studio</h1>
         {error && <p role="alert">{error}</p>}
-        {accounts === undefined ? (
+        {account === undefined ? (
           <p>Comprobando la sesión…</p>
         ) : (
           <>
