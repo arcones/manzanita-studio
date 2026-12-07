@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { createDefaultAutomation, type Automation, type SampleComment } from "@manzanita/shared";
-import { automationBodySchema } from "./metaAutomationSchema.js";
+import { automationBodySchema } from "./instagramAutomationSchema.js";
 import type { InstagramAutomationStore } from "./instagramAutomationStore.js";
 import type { createNetlifyIdentity } from "./netlifyIdentity.js";
 
-export interface MetaConfiguration {
+export interface InstagramConfiguration {
   accountId: string;
   accessToken?: string;
   graphVersion: string;
@@ -27,7 +27,7 @@ interface InstagramProfile {
   username?: string;
 }
 
-export function registerMetaRoutes(server: FastifyInstance, configuration: MetaConfiguration) {
+export function registerInstagramRoutes(server: FastifyInstance, configuration: InstagramConfiguration) {
   const { accountId, accessToken, graphVersion, publicOrigin, ownerId, readIdentityUser, automations } = configuration;
 
   async function graph<Result>(path: string, query: Record<string, string>): Promise<Result> {

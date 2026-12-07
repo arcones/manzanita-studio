@@ -8,17 +8,41 @@ import { createNetlifyIdentity } from "./netlifyIdentity.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
+const migration = readFileSync(new URL("../migrations/0006_instagram_automations.sql", import.meta.url), "utf8");
+
 describe("Single-creator Instagram workspace", () => {
+  it("preserves drafts and removes the obsolete connection and authentication tables", () => {
+    const database = new DatabaseSync(":memory:");
+    try {
+      database.exec(`
+        CREATE TABLE instagram_connections (account_id TEXT PRIMARY KEY NOT NULL);
+        CREATE TABLE meta_sessions (session_hash TEXT PRIMARY KEY NOT NULL);
+        CREATE TABLE email_login_links (token_hash TEXT PRIMARY KEY NOT NULL);
+        CREATE TABLE instagram_automations (
+          account_id TEXT NOT NULL REFERENCES instagram_connections (account_id),
+          media_id TEXT NOT NULL,
+          configuration TEXT NOT NULL,
+          PRIMARY KEY (account_id, media_id)
+        );
+        INSERT INTO instagram_connections VALUES ('101');
+        INSERT INTO instagram_automations VALUES ('101', '201', '{}');
+      `);
+      database.exec(migration);
+      expect(database.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all())
+        .toEqual([{ name: "instagram_automations" }]);
+      expect(database.prepare("SELECT * FROM instagram_automations").all())
+        .toEqual([{ account_id: "101", media_id: "201", configuration: "{}" }]);
+      database.exec("INSERT INTO instagram_automations VALUES ('102', '202', '{}')");
+    } finally {
+      database.close();
+    }
+  });
+
   it("only lets the configured Identity user read Instagram and save test-mode automation in D1", async () => {
     const database = new DatabaseSync(":memory:");
-    for (const migration of ["0001_meta.sql", "0002_automations.sql"]) {
-      database.exec(readFileSync(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
-    }
+    database.exec(migration);
     const original = createDefaultAutomation("201");
-    database.prepare("INSERT INTO instagram_connections (account_id, encrypted_account, updated_at) VALUES (?, ?, ?)")
-      .run("101", "old-encrypted-token", 0);
     database.prepare("INSERT INTO instagram_automations VALUES (?, ?, ?)").run("101", "201", JSON.stringify(original));
-    database.exec(readFileSync(new URL("../migrations/0005_single_creator_automations.sql", import.meta.url), "utf8"));
 
     const identityOrigin = "https://studio.example.test";
     const publicOrigin = "https://app.example.test";
@@ -64,7 +88,7 @@ describe("Single-creator Instagram workspace", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
     const automations = createInstagramAutomationStore("example-account", "example-database", "mock-d1-token");
-    const server = buildServer({ meta: {
+    const server = buildServer({ instagram: {
       accountId: "101", accessToken: "mock-instagram-token", graphVersion: "v25.0", publicOrigin,
       ownerId: "owner-id", readIdentityUser: createNetlifyIdentity(identityOrigin), automations,
     } });
@@ -95,8 +119,6 @@ describe("Single-creator Instagram workspace", () => {
       expect(saved.json()).toMatchObject({ keyword: "recipe", enabled: false, testMode: true });
       expect(database.prepare("SELECT account_id, media_id FROM instagram_automations").all())
         .toEqual([{ account_id: "101", media_id: "201" }]);
-      database.prepare("DELETE FROM instagram_connections WHERE account_id = ?").run("101");
-      expect((await save(publicOrigin)).statusCode).toBe(200);
 
       profileAccountId = "102";
       expect((await sessionFor(cookies)).json()).toEqual({ accounts: [], instagramUnavailable: true });

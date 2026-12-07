@@ -1,4 +1,4 @@
-name: Meta pilot
+name: Verify and migrate D1
 
 on:
   workflow_dispatch:

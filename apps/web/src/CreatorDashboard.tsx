@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { getUser, handleAuthCallback, logout as logoutIdentity } from "@netlify/identity";
 import { App } from "./App.js";
 import { IdentityForm } from "./IdentityForm.js";
-import { requestMeta } from "./apiClient.js";
+import { requestInstagram } from "./apiClient.js";
 
 interface Account {
   id: string;
@@ -11,7 +11,7 @@ interface Account {
 
 let identityCallback: ReturnType<typeof handleAuthCallback> | undefined;
 
-export function MetaDashboard() {
+export function CreatorDashboard() {
   const [account, setAccount] = useState<Account | null>();
   const [signedIn, setSignedIn] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -42,7 +42,7 @@ export function MetaDashboard() {
         setAccount(null);
         return;
       }
-      const session = await requestMeta<{ accounts: Account[]; instagramUnavailable?: boolean }>(
+      const session = await requestInstagram<{ accounts: Account[]; instagramUnavailable?: boolean }>(
         "session", { signal: controller.signal },
       );
       if (controller.signal.aborted) return;

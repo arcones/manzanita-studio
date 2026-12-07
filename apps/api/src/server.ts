@@ -3,7 +3,7 @@ import { AutomationStore } from "./automationStore.js";
 import { buildServer } from "./buildServer.js";
 import { SimulatedActivityStore } from "./simulatedActivityStore.js";
 import { createInstagramAutomationStore } from "./instagramAutomationStore.js";
-import type { MetaConfiguration } from "./registerMetaRoutes.js";
+import type { InstagramConfiguration } from "./registerInstagramRoutes.js";
 
 function requiredEnvironment(name: string): string {
   const value = process.env[name]?.trim();
@@ -11,7 +11,7 @@ function requiredEnvironment(name: string): string {
   return value;
 }
 
-function loadMetaConfiguration(): MetaConfiguration {
+function loadInstagramConfiguration(): InstagramConfiguration {
   const origin = new URL(requiredEnvironment("META_PUBLIC_ORIGIN"));
   const graphVersion = requiredEnvironment("META_GRAPH_VERSION");
   const accountId = requiredEnvironment("INSTAGRAM_ACCOUNT_ID");
@@ -42,11 +42,11 @@ const webhookVerifyToken = process.env.WEBHOOK_VERIFY_TOKEN;
 const webhook = appSecret && webhookVerifyToken ? { appSecret, webhookVerifyToken } : undefined;
 
 const port = Number(process.env.PORT ?? 3000);
-const meta = process.env.APP_MODE === "meta" ? loadMetaConfiguration() : undefined;
-const server = buildServer(meta ? { meta } : {
+const instagram = process.env.APP_MODE === "meta" ? loadInstagramConfiguration() : undefined;
+const server = buildServer(instagram ? { instagram } : {
   webhook,
   automationStore: new AutomationStore("data/local-automations.json"),
   simulatedActivityStore: new SimulatedActivityStore("data/local-simulated-activity.json"),
 });
 await server.listen({ port, host: process.env.BIND_HOST ?? "127.0.0.1" });
-if (!meta && !webhook) server.log.info("Webhook routes disabled: META_APP_SECRET and WEBHOOK_VERIFY_TOKEN are not set");
+if (!instagram && !webhook) server.log.info("Webhook routes disabled: META_APP_SECRET and WEBHOOK_VERIFY_TOKEN are not set");

@@ -31,7 +31,7 @@ export interface InstagramCommentPreview {
   partial: boolean;
 }
 
-export async function requestMeta<Response>(path: string, options?: RequestInit): Promise<Response | null> {
+export async function requestInstagram<Response>(path: string, options?: RequestInit): Promise<Response | null> {
   const response = await fetch(`/api/meta/${path}`, { ...options, cache: "no-store" });
   if (response.status === 401) return null;
   if (!response.ok) throw new Error(await readErrorMessage(response, "No se pudo completar la petición a Instagram"));
@@ -40,7 +40,7 @@ export async function requestMeta<Response>(path: string, options?: RequestInit)
 
 export async function fetchInstagramPosts(accountId: string, after?: string, signal?: AbortSignal) {
   const query = after ? `?${new URLSearchParams({ after })}` : "";
-  const result = await requestMeta<{ posts: InstagramPost[]; nextCursor?: string }>(
+  const result = await requestInstagram<{ posts: InstagramPost[]; nextCursor?: string }>(
     `accounts/${encodeURIComponent(accountId)}/posts${query}`, { signal },
   );
   if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
@@ -62,13 +62,13 @@ function instagramPostPath(accountId: string, mediaId: string) {
 }
 
 export async function fetchInstagramComments(accountId: string, mediaId: string, signal: AbortSignal) {
-  const result = await requestMeta<InstagramCommentPreview>(`${instagramPostPath(accountId, mediaId)}/comments`, { signal });
+  const result = await requestInstagram<InstagramCommentPreview>(`${instagramPostPath(accountId, mediaId)}/comments`, { signal });
   if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
   return result;
 }
 
 export async function saveInstagramAutomation(accountId: string, automation: Automation) {
-  const result = await requestMeta<Automation>(`${instagramPostPath(accountId, automation.mediaId)}/automation`, {
+  const result = await requestInstagram<Automation>(`${instagramPostPath(accountId, automation.mediaId)}/automation`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(automation),

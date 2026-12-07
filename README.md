@@ -7,6 +7,6 @@ Enable Netlify Identity with invite-only registration and email confirmation. Se
 - `APP_MODE=meta` starts the private workspace.
 - `NETLIFY_IDENTITY_ORIGIN` is the Netlify site's HTTPS origin, `STUDIO_OWNER_ID` is the creator's confirmed Identity user ID, and `META_PUBLIC_ORIGIN` is the origin users visit.
 - `INSTAGRAM_ACCESS_TOKEN` is a server-only Instagram API token. Set `INSTAGRAM_ACCOUNT_ID` to the creator's Instagram account ID and `META_GRAPH_VERSION` to the Graph API version used by that token. Keep the existing account ID if it matches the token profile so that saved drafts remain accessible.
-- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, and `CLOUDFLARE_D1_API_TOKEN` configure D1. Apply the migrations before saving drafts.
+- `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_D1_DATABASE_ID`, and `CLOUDFLARE_D1_API_TOKEN` configure D1. The schema migration creates the automation table on a fresh database and preserves existing drafts on upgrade.
 
 For production, set `META_API_ORIGIN` to the HTTPS API origin in the Netlify build environment. Set the Instagram token in the backend service's private environment. Rotate it there when it expires or is revoked.
