@@ -45,6 +45,7 @@ describe("Single-creator Instagram workspace", () => {
     database.exec(migration);
     database.exec(readFileSync(new URL("../migrations/0007_instagram_private_replies.sql", import.meta.url), "utf8"));
     database.exec(readFileSync(new URL("../migrations/0008_instagram_public_replies.sql", import.meta.url), "utf8"));
+    database.exec(readFileSync(new URL("../migrations/0009_instagram_resource_deliveries.sql", import.meta.url), "utf8"));
     const original = createDefaultAutomation("201");
     database.prepare("INSERT INTO instagram_automations VALUES (?, ?, ?)").run("101", "201", JSON.stringify(original));
 
@@ -111,6 +112,18 @@ describe("Single-creator Instagram workspace", () => {
             data: [{ id: "201", timestamp: "2026-01-01T12:00:00Z", comments_count: 7 }],
             paging: { next: "https://example.invalid", cursors: { after: "page-two" } },
           });
+        case "/v25.0/101/conversations": {
+          const userId = url.searchParams.get("user_id");
+          if (userId === "813") return Response.json({ error: { code: 200 } }, { status: 403 });
+          return Response.json({ data: [
+            { id: "unrelated-conversation", participants: { data: [{ id: "101" }, { id: "858" }] } },
+            { id: userId === "812" ? "existing-resource" : "incoming-only", participants: { data: [{ id: "101" }, { id: userId }] } },
+          ] });
+        }
+        case "/v25.0/existing-resource/messages":
+          return Response.json({ data: [{ from: { id: "101" }, attachments: { data: [{ url: "https://resource.example.test/recipe?utm_source=provider" }] } }] });
+        case "/v25.0/incoming-only/messages":
+          return Response.json({ data: [{ from: { id: "999" }, message: "https://resource.example.test/recipe" }] });
         case "/v25.0/201": return Response.json({ owner: { id: "101" } });
         case "/v25.0/202": return Response.json({ owner: { id: "102" } });
         case "/v25.0/301":
@@ -121,14 +134,17 @@ describe("Single-creator Instagram workspace", () => {
           if (url.searchParams.get("fields")?.includes("from{id,username}")) {
             const from = { username: "example_reader", id: "808" };
             const older = new Date(Date.now() - 7_200_000).toISOString();
-            if (url.searchParams.get("after")) return Response.json({ data: [{ id: "306", text: "receta", timestamp: older, from }] });
+            if (url.searchParams.get("after")) return Response.json({ data: [{ id: "306", text: "receta", timestamp: older, from: { ...from, id: "809" } }] });
             return Response.json({
               data: [
                 { id: "305", text: "recetaa", timestamp: recentComment, from },
                 { id: "307", text: "un mensaje distinto", timestamp: recentComment, from },
                 { id: "308", text: "receta", timestamp: "2000-01-01T00:00:00Z", from },
                 { id: "309", text: "receta", timestamp: recentComment, from: { username: "example_creator" } },
-                ...(includeNewComment ? [{ id: "310", text: "receta", timestamp: recentComment, from }] : []),
+                { id: "311", text: "receta", timestamp: recentComment, from },
+                { id: "312", text: "receta", timestamp: recentComment, from: { ...from, id: "812" } },
+                { id: "313", text: "receta", timestamp: recentComment, from: { ...from, id: "813" } },
+                ...(includeNewComment ? [{ id: "310", text: "receta", timestamp: recentComment, from: { ...from, id: "810" } }] : []),
               ],
               paging: { next: "https://example.invalid", cursors: { after: "next-comments" } },
             });
@@ -201,6 +217,8 @@ describe("Single-creator Instagram workspace", () => {
       await scan();
       await scan();
       expect(automaticRecipients).toEqual(["306", "305"]);
+      expect(database.prepare("SELECT COUNT(*) AS count FROM instagram_resource_deliveries WHERE sent = 1").get())
+        .toEqual({ count: 3 });
       expect(publicMessages).toEqual([]);
       expect((await activate(true, false, true)).statusCode).toBe(403);
       expect((await activate(true, true, true)).json()).toMatchObject({ publicRepliesEnabled: true });
