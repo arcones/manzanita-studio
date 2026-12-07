@@ -14,6 +14,8 @@ function netlifyRedirects(): string {
   return `${rules.join("\n")}\n`;
 }
 
+const metaPublicOrigin = process.env.META_PUBLIC_ORIGIN;
+
 export default defineConfig({
   plugins: [
     react(),
@@ -25,5 +27,9 @@ export default defineConfig({
       },
     },
   ],
-  server: { port: 5173, proxy: { "/api": "http://127.0.0.1:3000" } },
+  server: {
+    port: 5173,
+    allowedHosts: metaPublicOrigin ? [new URL(metaPublicOrigin).hostname] : [],
+    proxy: { "/api": "http://127.0.0.1:3000" },
+  },
 });

@@ -91,7 +91,7 @@ export function registerMetaRoutes(server: FastifyInstance, configuration: MetaC
       const authorizationUrl = new URL("https://www.facebook.com/dialog/oauth");
       authorizationUrl.search = new URLSearchParams({
         client_id: appId, redirect_uri: redirectUri, state, response_type: "code",
-        config_id: loginConfigurationId, override_default_response_type: "true", prompt: "login",
+        config_id: loginConfigurationId, override_default_response_type: "true",
       }).toString();
       return reply.header("Set-Cookie", cookie(stateCookie, state, 600)).redirect(authorizationUrl.toString());
     });
