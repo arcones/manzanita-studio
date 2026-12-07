@@ -29,6 +29,7 @@ interface InstagramPost {
 export interface InstagramCommentPreview {
   comments: SampleComment[];
   partial: boolean;
+  privateReplies?: Record<string, "sent" | "unconfirmed">;
 }
 
 export async function requestInstagram<Response>(path: string, options?: RequestInit): Promise<Response | null> {
@@ -67,11 +68,11 @@ export async function fetchInstagramComments(accountId: string, mediaId: string,
   return result;
 }
 
-export async function saveInstagramAutomation(accountId: string, automation: Automation) {
+export async function saveInstagramAutomation(accountId: string, automation: Automation, confirmed: boolean) {
   const result = await requestInstagram<Automation>(`${instagramPostPath(accountId, automation.mediaId)}/automation`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(automation),
+    body: JSON.stringify({ ...automation, confirmed }),
   });
   if (!result) throw new Error("La sesión de Manzanita ha caducado. Vuelve a iniciar sesión.");
   return result;

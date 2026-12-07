@@ -1,6 +1,6 @@
 # manzanita-studio
 
-Manzanita Studio is a private workspace for one Instagram creator to review comments and configure keyword automations in test mode.
+Manzanita Studio is a private workspace for one Instagram creator to review comments and configure keyword-triggered DMs.
 
 Enable Netlify Identity with invite-only registration and email confirmation. Set the following on the API server or in the ignored `.env.local` file for local development.
 
@@ -11,4 +11,4 @@ Enable Netlify Identity with invite-only registration and email confirmation. Se
 
 For production, set `META_API_ORIGIN` to the HTTPS API origin in the Netlify build environment. Set the Instagram token in the backend service's private environment. Rotate it there when it expires or is revoked.
 
-Set `INSTAGRAM_PRIVATE_REPLIES_ENABLED=true` on the API server to allow owner-confirmed private replies through the API. The token must have Instagram messaging access.
+Set `INSTAGRAM_PRIVATE_REPLIES_ENABLED=true` on the API server to enable private replies. The token needs Instagram messaging and comment access. The owner activates each post explicitly in the dashboard. Run the backend continuously so it can check active posts every minute and send one text DM with the resource link to matching comments within the reply window.

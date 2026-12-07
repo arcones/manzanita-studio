@@ -14,7 +14,7 @@ function isAutomationActive(automation: Automation): boolean {
   return automation.enabled && !automation.testMode;
 }
 
-export function App({ accountId, accountControls }: { accountId?: string; accountControls?: ReactNode }) {
+export function App({ accountId, accountControls, automationAvailable }: { accountId?: string; accountControls?: ReactNode; automationAvailable?: boolean }) {
   const [posts, setPosts] = useState<PostWithAutomation[]>([]);
   const [selectedMediaId, setSelectedMediaId] = useState<string>();
   const [draft, setDraft] = useState<Automation>();
@@ -47,7 +47,7 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
   useEffect(() => {
     if (!accountId || !selectedMediaId) return;
     const controller = new AbortController();
-    fetchInstagramComments(accountId, selectedMediaId, controller.signal)
+    const refresh = () => fetchInstagramComments(accountId, selectedMediaId, controller.signal)
       .then((data) => {
         if (!controller.signal.aborted) setCommentPreview({ mediaId: selectedMediaId, data });
       })
@@ -56,8 +56,13 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
           setCommentPreview({ mediaId: selectedMediaId, error: "No se pudieron leer los comentarios. Comprueba el permiso de comentarios en Meta." });
         }
       });
-    return () => controller.abort();
-  }, [accountId, selectedMediaId]);
+    void refresh();
+    const interval = activeTab === "tracking" ? setInterval(() => void refresh(), 30_000) : undefined;
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+    };
+  }, [accountId, selectedMediaId, activeTab]);
 
   async function loadMorePosts() {
     if (!accountId || !nextCursor || loadingPosts) return;
@@ -80,11 +85,11 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
     setActiveTab(isAutomationActive(post.automation) ? "tracking" : "configuration");
   }
 
-  async function persistAutomation(automation: Automation) {
+  async function persistAutomation(automation: Automation, confirmed = false) {
     if (isSaving) return;
     setIsSaving(true);
     try {
-      const savedAutomation = accountId ? await saveInstagramAutomation(accountId, automation) : await saveAutomation(automation);
+      const savedAutomation = accountId ? await saveInstagramAutomation(accountId, automation, confirmed) : await saveAutomation(automation);
       setPosts((current) =>
         current.map((post) => (post.mediaId === savedAutomation.mediaId ? { ...post, automation: savedAutomation } : post)),
       );
@@ -102,6 +107,12 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
     if (!draft || !selectedPost || savedAutomationIsActive) return;
     if (isAutomationActive(draft) && !window.confirm("¿Activar la automatización de este post?")) return;
     void persistAutomation(draft);
+  }
+
+  function activateAutomation() {
+    if (!draft || !automationAvailable ||
+        !window.confirm("¿Activar DMs reales? Se enviará el mensaje con el enlace a quienes hayan comentado la palabra clave en los últimos 7 días y a quienes lo hagan a partir de ahora.")) return;
+    void persistAutomation({ ...draft, enabled: true, testMode: false }, true);
   }
 
   const selectedPost = posts.find((post) => post.mediaId === selectedMediaId);
@@ -134,7 +145,7 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
               <span>{post.caption}</span>
               <small>
                 {post.automation.keyword ? `palabra clave: ${post.automation.keyword}` : "sin automatizar"}
-                {isAutomationActive(post.automation) ? " · activada" : " · desactivada (modo prueba)"}
+                {isAutomationActive(post.automation) ? " · activada" : accountId ? " · desactivada" : " · desactivada (modo prueba)"}
               </small>
             </button>
           ))}
@@ -153,7 +164,7 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
               </button>
               {canViewTracking && (
                 <button className={activeTab === "tracking" ? "tab active" : "tab"} onClick={() => setActiveTab("tracking")}>
-                  📊 {accountId ? "Seguimiento de prueba" : "Seguimiento"}
+                  📊 Seguimiento
                 </button>
               )}
             </nav>
@@ -166,7 +177,8 @@ export function App({ accountId, accountControls }: { accountId?: string; accoun
                   hasUnsavedChanges={!!hasUnsavedChanges}
                   savedAutomationIsActive={savedAutomationIsActive}
                   isSaving={isSaving}
-                  previewOnly={!!accountId}
+                  liveWorkspace={!!accountId}
+                  activate={automationAvailable ? activateAutomation : undefined}
                 />
                 {savedAutomationIsActive && (
                   <section>

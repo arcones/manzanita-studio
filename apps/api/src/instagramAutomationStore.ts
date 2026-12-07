@@ -40,13 +40,29 @@ export function createInstagramAutomationStore(accountId: string, databaseId: st
       return Object.fromEntries((result?.results ?? []).map(({ comment_id, sent }) =>
         [String(comment_id), sent === 1 ? "sent" : "unconfirmed"]));
     },
-    async reservePrivateReply(accountId: string, commentId: string) {
+    async reservePrivateReply(accountId: string, commentId: string, activeAutomation?: Automation) {
       const [result] = await query({
-        sql: `INSERT INTO instagram_private_replies (account_id, comment_id) VALUES (?, ?)
-              ON CONFLICT DO NOTHING RETURNING comment_id`,
-        params: [accountId, commentId],
+        sql: activeAutomation
+          ? `INSERT INTO instagram_private_replies (account_id, comment_id)
+             SELECT ?, ? WHERE EXISTS (
+               SELECT 1 FROM instagram_automations WHERE account_id = ? AND media_id = ? AND configuration = ?
+             ) ON CONFLICT DO NOTHING RETURNING comment_id`
+          : `INSERT INTO instagram_private_replies (account_id, comment_id) VALUES (?, ?)
+             ON CONFLICT DO NOTHING RETURNING comment_id`,
+        params: activeAutomation
+          ? [accountId, commentId, accountId, activeAutomation.mediaId, JSON.stringify(activeAutomation)]
+          : [accountId, commentId],
       });
       return result?.results.length === 1;
+    },
+    async readActiveAutomations(accountId: string): Promise<Automation[]> {
+      const [result] = await query({
+        sql: `SELECT configuration FROM instagram_automations
+              WHERE account_id = ? AND json_extract(configuration, '$.enabled') = 1
+                AND json_extract(configuration, '$.testMode') = 0`,
+        params: [accountId],
+      });
+      return result?.results.map(({ configuration }) => JSON.parse(String(configuration)) as Automation) ?? [];
     },
     async markPrivateReplySent(accountId: string, commentId: string) {
       await query({
