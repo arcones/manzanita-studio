@@ -5,18 +5,21 @@ const PREVIEW_COMMENT_LIMIT = 10;
 interface CommentPreviewTableProps {
   automation: Automation;
   comments: SampleComment[];
+  totalComments?: number;
+  partial?: boolean;
+  isDemo: boolean;
 }
 
-export function CommentPreviewTable({ automation, comments }: CommentPreviewTableProps) {
+export function CommentPreviewTable({ automation, comments, totalComments = comments.length, partial, isDemo }: CommentPreviewTableProps) {
   const previews = previewComments(automation, comments);
   const matchCount = previews.filter((preview) => preview.matches).length;
   const visiblePreviews = previews.slice(0, PREVIEW_COMMENT_LIMIT);
 
   return (
     <section>
-      <h2>Vista previa con comentarios de ejemplo 👀</h2>
+      <h2>{isDemo ? "Vista previa con comentarios de ejemplo 👀" : "Vista previa de comentarios"}</h2>
       <p className="muted">
-        Total de comentarios: <strong>{comments.length}</strong> · Coinciden con la palabra clave: <strong>{matchCount}</strong>
+        Total de comentarios: <strong>{totalComments}</strong> · Coinciden {partial ? "en los comentarios cargados" : "con la palabra clave"}: <strong>{matchCount}</strong>
       </p>
       {visiblePreviews.length < comments.length && <p className="muted">Mostrando {visiblePreviews.length} comentarios.</p>}
       <table className="responsive-table">
@@ -32,7 +35,7 @@ export function CommentPreviewTable({ automation, comments }: CommentPreviewTabl
         <tbody>
           {visiblePreviews.map(({ comment, matches, publicReply, firstDm }) => (
             <tr key={comment.id} className={matches ? "matched" : undefined}>
-              <td data-label="Usuario">@{comment.username}</td>
+              <td data-label="Usuario">{comment.username ? `@${comment.username}` : "—"}</td>
               <td data-label="Comentario">{comment.text}</td>
               <td data-label="Resultado">
                 {matches ? <span className="badge match">✅ coincide</span> : <span className="badge ignored">ignorado</span>}

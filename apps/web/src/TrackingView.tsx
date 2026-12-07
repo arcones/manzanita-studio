@@ -1,8 +1,10 @@
 import { computeTrackingStats, previewComments } from "@manzanita/shared";
-import type { PostWithAutomation } from "./apiClient.js";
+import type { InstagramCommentPreview, PostWithAutomation } from "./apiClient.js";
 
 interface TrackingViewProps {
   post: PostWithAutomation;
+  instagramPreview?: InstagramCommentPreview;
+  isDemo: boolean;
 }
 
 const formatNumber = (value: number) => value.toLocaleString("es-ES");
@@ -33,8 +35,22 @@ function FunnelBar({ label, value, total }: { label: string; value: number; tota
   );
 }
 
-export function TrackingView({ post }: TrackingViewProps) {
+export function TrackingView({ post, instagramPreview, isDemo }: TrackingViewProps) {
   const { automation, comments, deliveries, stats: postStats } = post;
+  if (!isDemo) {
+    const matches = instagramPreview && previewComments(automation, instagramPreview.comments).filter(({ matches }) => matches).length;
+    return (
+      <section>
+        <h2>Seguimiento de prueba</h2>
+        <p className="test-banner">Este panel usa datos reales del post. La automatización está en modo prueba.</p>
+        <div className="stat-grid">
+          {postStats.likes !== undefined && <StatCard emoji="❤️" label="Me gusta" value={formatNumber(postStats.likes)} />}
+          {post.commentCount !== undefined && <StatCard emoji="💬" label="Comentarios" value={formatNumber(post.commentCount)} />}
+          {matches !== undefined && <StatCard emoji="✅" label="Coinciden con la palabra clave" value={formatNumber(matches)} note={instagramPreview?.partial ? "Entre los comentarios cargados" : undefined} />}
+        </div>
+      </section>
+    );
+  }
   const now = new Date();
   const previews = previewComments(automation, comments);
   const stats = computeTrackingStats(previews, deliveries, now);
@@ -49,10 +65,10 @@ export function TrackingView({ post }: TrackingViewProps) {
       <section>
         <h2>El post 📸</h2>
         <div className="stat-grid">
-          <StatCard emoji="👀" label="Alcance" value={formatNumber(postStats.reach)} />
-          <StatCard emoji="❤️" label="Me gusta" value={formatNumber(postStats.likes)} />
-          <StatCard emoji="🔖" label="Guardados" value={formatNumber(postStats.saves)} />
-          <StatCard emoji="📤" label="Compartidos" value={formatNumber(postStats.shares)} />
+          <StatCard emoji="👀" label="Alcance" value={formatNumber(postStats.reach ?? 0)} />
+          <StatCard emoji="❤️" label="Me gusta" value={formatNumber(postStats.likes ?? 0)} />
+          <StatCard emoji="🔖" label="Guardados" value={formatNumber(postStats.saves ?? 0)} />
+          <StatCard emoji="📤" label="Compartidos" value={formatNumber(postStats.shares ?? 0)} />
           <StatCard emoji="💬" label="Comentarios" value={formatNumber(comments.length)} />
         </div>
       </section>

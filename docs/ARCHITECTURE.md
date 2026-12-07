@@ -1,5 +1,11 @@
 # Architecture
 
+- **Local development** uses ngrok restricted to this machine’s public egress IP.
 - **Stack:** TypeScript monorepo with React/Vite on Netlify, Fastify, and Cloudflare D1. [Terraform](../infra/cloudflare/main.tf) manages D1. [GitHub Actions](../.github/workflows/d1-migrations.yml) runs tests and migrations on every push and publishes the frontend from `main` only.
-- **Automation:** A keyword match queues the first DM with a button, then a public reply. A button tap queues the resource DM. Webhooks handle new comments, activation backfills from publication, and a daily cron recovers missed DMs and public replies.
-- **Delivery rules:** Default to test mode and require explicit confirmation for real sends. Deduplicate actions and prioritize the oldest original comment with an eligible action pending. Respect API quotas and the private reply window.
+- **Automation:** The dashboard reads posts and comments from Instagram. D1 stores test-mode drafts by Instagram account and post. Real sends require explicit confirmation.
+
+## Sign-in
+
+- Netlify Identity provides email and password sign-in for the creator. The API verifies the session and grants access only to the configured Identity user ID.
+- The backend reads the creator's access token from its private environment, verifies the account against `graph.instagram.com`, and opens the panel directly after sign-in.
+- For local testing, open the email callback on the ngrok origin if the published frontend cannot handle it yet.

@@ -5,21 +5,21 @@ import { registerAutomationRoutes } from "./registerAutomationRoutes.js";
 import { registerSimulationRoutes } from "./registerSimulationRoutes.js";
 import { SimulatedActivityStore } from "./simulatedActivityStore.js";
 import { registerWebhookRoutes, type WebhookConfiguration } from "./registerWebhookRoutes.js";
-import { registerMetaRoutes, type MetaConfiguration } from "./registerMetaRoutes.js";
+import { registerInstagramRoutes, type InstagramConfiguration } from "./registerInstagramRoutes.js";
 
 export interface ServerConfiguration {
   webhook?: WebhookConfiguration;
   automationStore?: AutomationStore;
   linkChecker?: LinkChecker;
   simulatedActivityStore?: SimulatedActivityStore;
-  meta?: MetaConfiguration;
+  instagram?: InstagramConfiguration;
 }
 
 export function buildServer(configuration: ServerConfiguration) {
-  const server = Fastify({ logger: !configuration.meta });
+  const server = Fastify({ logger: !configuration.instagram });
 
-  if (configuration.meta) {
-    registerMetaRoutes(server, configuration.meta);
+  if (configuration.instagram) {
+    registerInstagramRoutes(server, configuration.instagram);
     return server;
   }
 

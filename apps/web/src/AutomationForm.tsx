@@ -8,6 +8,7 @@ interface AutomationFormProps {
   hasUnsavedChanges: boolean;
   savedAutomationIsActive: boolean;
   isSaving: boolean;
+  previewOnly: boolean;
 }
 
 const NAME_HINT = `Escribe ${NAME_PLACEHOLDER} para mencionar a la persona con su @usuario de Instagram.`;
@@ -19,7 +20,7 @@ function describeLinkState(state: LinkCheckState): { className: string; text: st
   return undefined;
 }
 
-export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive, isSaving }: AutomationFormProps) {
+export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges, savedAutomationIsActive, isSaving, previewOnly }: AutomationFormProps) {
   const { state: linkState, recheck: recheckLink } = useLinkCheck(automation.resourceLink);
   const linkDescription = describeLinkState(linkState);
   const isActive = automation.enabled && !automation.testMode;
@@ -86,32 +87,36 @@ export function AutomationForm({ automation, onChange, onSave, hasUnsavedChanges
         </label>
       </fieldset>
 
-      <fieldset disabled={savedAutomationIsActive || isSaving}>
-        <legend>🍏 Estado</legend>
-        <label className="inline">
-          <input
-            type="radio"
-            name="automation-mode"
-            checked={!isActive}
-            onChange={() => onChange({ ...automation, enabled: false, testMode: true })}
-          />
-          Modo prueba (detecta y registra comentarios, pero no envía nada)
-        </label>
-        <label className="inline">
-          <input
-            type="radio"
-            name="automation-mode"
-            checked={isActive}
-            disabled={!canActivate}
-            onChange={() => onChange({ ...automation, enabled: true, testMode: false })}
-          />
-          Automatización activada
-        </label>
-        {!canActivate && <p className="muted">Para activarla, el enlace al recurso tiene que ser accesible para cualquier persona.</p>}
-        {savedAutomationIsActive && isActive && linkState.kind === "inaccessible" && (
-          <p className="error">Atención: la automatización está activada pero el enlace ya no es accesible.</p>
-        )}
-      </fieldset>
+      {previewOnly ? (
+        <p className="muted">Modo prueba. Puedes guardar la configuración y previsualizar respuestas.</p>
+      ) : (
+        <fieldset disabled={savedAutomationIsActive || isSaving}>
+          <legend>🍏 Estado</legend>
+          <label className="inline">
+            <input
+              type="radio"
+              name="automation-mode"
+              checked={!isActive}
+              onChange={() => onChange({ ...automation, enabled: false, testMode: true })}
+            />
+            Modo prueba (detecta y registra comentarios, pero no envía nada)
+          </label>
+          <label className="inline">
+            <input
+              type="radio"
+              name="automation-mode"
+              checked={isActive}
+              disabled={!canActivate}
+              onChange={() => onChange({ ...automation, enabled: true, testMode: false })}
+            />
+            Automatización activada
+          </label>
+          {!canActivate && <p className="muted">Para activarla, el enlace al recurso tiene que ser accesible para cualquier persona.</p>}
+          {savedAutomationIsActive && isActive && linkState.kind === "inaccessible" && (
+            <p className="error">Atención: la automatización está activada pero el enlace ya no es accesible.</p>
+          )}
+        </fieldset>
+      )}
 
       <button className="primary" onClick={onSave} disabled={savedAutomationIsActive || isSaving || !hasUnsavedChanges || (isActive && !canActivate)}>
         {hasUnsavedChanges ? "Guardar cambios" : "Guardado"}
